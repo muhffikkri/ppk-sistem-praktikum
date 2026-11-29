@@ -135,8 +135,12 @@ export function AssistantSessionDetailScreen({ route, navigation }: Props) {
         <Text variant="caption" tone="muted">
           {statusHint}
         </Text>
-        {canOpen ? (
-          <Button label="Buka sesi" onPress={() => setSheet('open')} />
+        {session.status === 'scheduled' ? (
+          <Button
+            label="Buka sesi"
+            disabled={!canOpen}
+            onPress={() => setSheet('open')}
+          />
         ) : null}
         {session.status === 'open' ? (
           <Button
@@ -162,10 +166,11 @@ export function AssistantSessionDetailScreen({ route, navigation }: Props) {
             }
           />
         ) : null}
-        {canCancel ? (
+        {canCancel || session.status === 'closed' ? (
           <Button
             label="Batalkan sesi"
             variant="destructive"
+            disabled={!canCancel}
             onPress={() => setSheet('cancel')}
           />
         ) : null}

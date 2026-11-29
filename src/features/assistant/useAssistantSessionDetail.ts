@@ -5,7 +5,9 @@ import {
   buildSessionRosterRecap,
   type SessionRecapResult,
 } from '../../domain/sessionRecapRules';
+import { isWithinOpenWindow } from '../../domain/sessionRules';
 import type { AttendanceRecord, Session } from '../../domain/types';
+import { useMinuteClock } from '../../shared/time/useMinuteClock';
 import { useAssistantSessionsViewModel } from '../../state';
 import { useAssistantLeaveViewModel } from '../leave/useAssistantLeaveViewModel';
 import { formatClock } from './formatters';
@@ -46,18 +48,20 @@ const failureMessages: Record<string, string> = {
   already_checked_in: 'Aksi tidak tersedia untuk sesi ini.',
 };
 
-function statusHintFor(session: Session | undefined): string {
-  switch (session?.status) {
+function statusHintFor(session: Session | undefined, nowMs: number): string {
+  if (!session) return '';
+
+  switch (session.status) {
     case 'scheduled':
-      return 'Sesi belum dibuka. Buka sesi agar praktikan dapat melakukan presensi.';
+      return isWithinOpenWindow(session, nowMs)
+        ? 'Sesi siap dibuka agar praktikan dapat melakukan presensi.'
+        : 'Sesi hanya bisa dibuka mulai 15 menit sebelum jadwal sampai waktu selesai.';
     case 'open':
       return 'Sesi sedang terbuka. Tutup sesi bila praktikum telah selesai.';
     case 'closed':
-      return 'Sesi sudah ditutup. Buka kembali dalam jendela jadwal bila perlu.';
+      return 'Sesi sudah ditutup dan tidak bisa dibuka atau dibatalkan lagi.';
     case 'cancelled':
       return 'Sesi dibatalkan. Jadwal tetap terlihat oleh praktikan sebagai dibatalkan.';
-    default:
-      return '';
   }
 }
 
@@ -136,6 +140,7 @@ export function useAssistantSessionDetail(
   const viewModel = useAssistantSessionsViewModel();
   const { session, attendees, recap } = useSessionRosterRecap(sessionId);
   const [lastAction, setLastAction] = useState<LastAction | null>(null);
+  const now = useMinuteClock();
 
   const openSession = async () => {
     const result = await viewModel.openSession(sessionId);
@@ -165,6 +170,8 @@ export function useAssistantSessionDetail(
   };
 
   const isScheduled = session?.status === 'scheduled';
+  const canOpen =
+    isScheduled && session ? isWithinOpenWindow(session, now.getTime()) : false;
   const feedback = toFeedback(lastAction, session);
   const dismissFeedback = useCallback(() => setLastAction(null), []);
 
@@ -178,11 +185,11 @@ export function useAssistantSessionDetail(
     session,
     attendees,
     recap,
-    canOpen: isScheduled || session?.status === 'closed',
+    canOpen,
     canClose: session?.status === 'open',
     canEdit: isScheduled,
     canCancel: isScheduled,
-    statusHint: statusHintFor(session),
+    statusHint: statusHintFor(session, now.getTime()),
     feedback,
     openSession,
     closeSession,
