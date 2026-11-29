@@ -15,6 +15,7 @@ import type {
   LabLocation,
   LabSessionInfo,
 } from '../../domain/geoTypes';
+import { isSessionLive } from '../../domain/sessionRules';
 import type { Session, UserRole } from '../../domain/types';
 
 /**
@@ -63,7 +64,7 @@ export function computeLabActivities(
     // 1. Cari sesi yang sedang berlangsung
     // Prioritas: status === 'open', lalu sesi aktif yang tidak closed/cancelled
     let currentSession: LabSessionInfo | null = null;
-    const openSession = labSessions.find((s) => s.status === 'open');
+    const openSession = labSessions.find((s) => isSessionLive(s, nowTime));
 
     if (openSession) {
       currentSession = toLabSessionInfo(openSession);
@@ -127,6 +128,11 @@ export type LabActivityScope = {
   role: UserRole;
 };
 
+export type LabActivitySource = {
+  labs: LabLocation[];
+  sessions: Session[];
+};
+
 /**
  * Berlangganan (real-time) ke data lab dan sesi milik pengguna.
  * Query sesi difilter sesuai role agar lolos Firestore rules:
@@ -135,7 +141,7 @@ export type LabActivityScope = {
  */
 export function subscribeLabActivities(
   scope: LabActivityScope,
-  callback: (activities: LabActivity[]) => void,
+  callback: (activities: LabActivity[], source: LabActivitySource) => void,
   onError?: (message: string) => void,
 ): () => void {
   // Lazy require: modul ini juga dipakai tes Node tanpa Firebase.
@@ -150,7 +156,10 @@ export function subscribeLabActivities(
 
   const update = () => {
     if (!currentLabs || !currentSessions) return;
-    callback(computeLabActivities(currentLabs, currentSessions));
+    callback(computeLabActivities(currentLabs, currentSessions), {
+      labs: currentLabs,
+      sessions: currentSessions,
+    });
   };
 
   const unsubLabs = subscribeLabs(

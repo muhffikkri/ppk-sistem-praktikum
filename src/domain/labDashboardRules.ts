@@ -7,6 +7,7 @@
  */
 
 import type { Lab } from './geoTypes';
+import { isSessionLive } from './sessionRules';
 import type { PracticalClass, Session } from './types';
 
 export type DashboardPeriod = 'day' | 'week' | 'month';
@@ -107,7 +108,8 @@ function isUpcoming(session: Session, nowMs: number): boolean {
 function isFinished(session: Session, nowMs: number): boolean {
   if (session.status === 'closed' || session.status === 'cancelled')
     return true;
-  return session.status === 'scheduled' && Date.parse(session.endsAt) <= nowMs;
+  if (session.status === 'open') return !isSessionLive(session, nowMs);
+  return Date.parse(session.endsAt) <= nowMs;
 }
 
 function mergeById(...lists: readonly (readonly Session[])[]): Session[] {
@@ -156,7 +158,8 @@ export function buildLabDashboard({
 
   const rows = labs.map((lab): LabDashboardRow => {
     const labSessions = sessionsByLab.get(lab.id) ?? [];
-    const current = labSessions.find((s) => s.status === 'open') ?? null;
+    const current =
+      labSessions.find((s) => isSessionLive(s, nowMs)) ?? null;
     const next =
       labSessions.filter((s) => isUpcoming(s, nowMs)).sort(byStartAsc)[0] ??
       null;
@@ -186,7 +189,7 @@ export function buildLabDashboard({
     periodSessionCount: heldInPeriod.length,
     periodParticipantCount: periodParticipants.size,
     labs: rows,
-    live: sessions.filter((s) => s.status === 'open').sort(byStartAsc),
+    live: sessions.filter((s) => isSessionLive(s, nowMs)).sort(byStartAsc),
     upcoming: sessions.filter((s) => isUpcoming(s, nowMs)).sort(byStartAsc),
     history: inPeriod.filter((s) => isFinished(s, nowMs)).sort(byStartDesc),
   };

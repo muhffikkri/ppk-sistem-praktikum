@@ -93,6 +93,31 @@ test('computeLabActivities: mendeteksi sesi aktif dan sesi berikutnya per lab', 
   assert.equal(act.nextSession?.courseName, 'Pemrograman Web Lanjut');
 });
 
+test('computeLabActivities: sesi open lewat jam selesai tidak menyita lab', () => {
+  const sampleLabs: LabLocation[] = [DEFAULT_CAMPUS_LABS[0]];
+  const sessions: Session[] = [
+    {
+      id: 'sess-expired',
+      courseName: 'Praktikum Terlambat Ditutup',
+      groupName: 'Kelas 3SE1',
+      lab: 'Lab 3.2 RPL · Ged B',
+      startsAt: '2026-11-19T09:00:00.000Z',
+      endsAt: '2026-11-19T10:00:00.000Z',
+      status: 'open',
+      openedAt: '2026-11-19T09:00:00.000Z',
+      closedAt: null,
+    },
+  ];
+
+  const activities = computeLabActivities(
+    sampleLabs,
+    sessions,
+    new Date('2026-11-19T10:05:00.000Z'),
+  );
+  assert.equal(activities[0].isOccupied, false);
+  assert.equal(activities[0].currentSession, null);
+});
+
 test('computeLabActivities: lab kosong jika tidak ada sesi berjalan', () => {
   const sampleLabs: LabLocation[] = [DEFAULT_CAMPUS_LABS[0]];
   const now = new Date('2026-11-19T16:00:00.000Z');

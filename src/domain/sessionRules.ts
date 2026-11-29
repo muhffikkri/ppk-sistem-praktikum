@@ -57,6 +57,16 @@ export function isWithinCheckInWindow(
   );
 }
 
+/** Status tampilan hanya "berlangsung" sampai jam selesai; data ditutup worker setelah toleransi. */
+export function isSessionLive(
+  session: Session,
+  nowMs: number = Date.now(),
+): boolean {
+  if (session.status !== 'open') return false;
+  const end = endMs(session);
+  return Number.isFinite(end) && nowMs <= end;
+}
+
 /** Aksi asisten: 15 menit sebelum mulai sampai tepat waktu selesai. */
 export function isWithinOpenWindow(
   session: Session,

@@ -41,7 +41,7 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
   const [offset, setOffset] = useState(0);
   const [showAllHistory, setShowAllHistory] = useState(false);
   const vm = useAslabDashboard(period, offset);
-  const { summary } = vm;
+  const { summary, now } = vm;
   const labIds = useMemo(() => vm.labs.map((lab) => lab.id), [vm.labs]);
   const finance = useAslabFinance(labIds, vm.range);
 
@@ -177,6 +177,7 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
                 key={session.id}
                 session={session}
                 withDate={false}
+                nowMs={now.getTime()}
               />
             ))
           ) : (
@@ -207,7 +208,11 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
           />
           {upcoming.length > 0 ? (
             upcoming.map((session) => (
-              <SessionActivityRow key={session.id} session={session} />
+              <SessionActivityRow
+                key={session.id}
+                session={session}
+                nowMs={now.getTime()}
+              />
             ))
           ) : (
             <Text variant="caption" tone="muted">
@@ -259,7 +264,11 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
             <SkeletonList count={2} label="Memuat riwayat…" />
           ) : history.length > 0 ? (
             history.map((session) => (
-              <SessionActivityRow key={session.id} session={session} />
+              <SessionActivityRow
+                key={session.id}
+                session={session}
+                nowMs={now.getTime()}
+              />
             ))
           ) : (
             <EmptyState

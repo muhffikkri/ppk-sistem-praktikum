@@ -6,6 +6,7 @@ import {
   CHECK_IN_LATE_MS,
   cancelSessionRule,
   findOpenSessionConflict,
+  isSessionLive,
   isWithinCheckInWindow,
   openSessionRule,
 } from './sessionRules';
@@ -41,6 +42,14 @@ test('openSessionRule: hanya di jendela jadwal', () => {
     false,
     'sesi sudah open tidak dibuka lagi',
   );
+});
+
+test('isSessionLive: sesi open berhenti live tepat di jam selesai', () => {
+  const open: Session = { ...session, status: 'open' };
+  assert.equal(isSessionLive(open, Date.parse(session.endsAt) - 1), true);
+  assert.equal(isSessionLive(open, Date.parse(session.endsAt)), true);
+  assert.equal(isSessionLive(open, Date.parse(session.endsAt) + 1), false);
+  assert.equal(isSessionLive(session, Date.parse(session.startsAt)), false);
 });
 
 test('openSessionRule: sesi yang sudah ditutup tidak bisa dibuka ulang', () => {
