@@ -40,9 +40,9 @@ export async function openSessionOnServer(
         body: JSON.stringify({ sessionId }),
       },
     );
-    const payload = (await response.json().catch(() => null)) as
-      | ServerResponse
-      | null;
+    const payload = (await response
+      .json()
+      .catch(() => null)) as ServerResponse | null;
 
     if (!response.ok || !payload?.ok) {
       throw new SessionServerError(

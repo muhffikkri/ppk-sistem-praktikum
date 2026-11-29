@@ -12,13 +12,15 @@ export class SessionServerError extends Error {
 }
 
 export function sessionServerEndpoint(baseUrl: string, path: string): string {
-  const base = baseUrl.trim().replace(/\/+$/, '');
+  let base = baseUrl.trim().replace(/\/+$/, '');
   if (!base) {
     throw new SessionServerError(
       'Server sesi belum dikonfigurasi.',
       'server_not_configured',
     );
   }
+  // `.env` kadang berisi host tanpa skema; fetch() menolak URL seperti itu.
+  if (!/^https?:\/\//i.test(base)) base = `https://${base}`;
   return `${base}${path}`;
 }
 

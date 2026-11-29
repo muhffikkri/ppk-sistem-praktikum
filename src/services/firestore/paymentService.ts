@@ -5,14 +5,13 @@ import {
   query,
   where,
 } from 'firebase/firestore';
-import { httpsCallable } from 'firebase/functions';
-
 import type {
   AsyncActionResult,
   PaymentTransaction,
   PaymentTransactionStatus,
 } from '../../domain/types';
-import { db, functions } from '../firebase';
+import { db } from '../firebase';
+import { callServerAction } from '../sessionServer/serverAction';
 import { logServiceError } from './serviceLog';
 import { asIso, asNullableString, asOptionalString } from './normalize';
 
@@ -75,15 +74,15 @@ export async function createFineCheckout(
   fineId: string,
 ): Promise<AsyncActionResult<{ orderId: string; redirectUrl: string }>> {
   try {
-    const call = httpsCallable<
-      { fineId: string },
-      { ok: boolean; orderId: string; redirectUrl: string }
-    >(functions, 'createFineCheckout');
-    const res = await call({ fineId });
-    if (res.data?.ok && res.data.redirectUrl) {
+    const result = await callServerAction<{
+      ok: boolean;
+      orderId: string;
+      redirectUrl: string;
+    }>('/createFineCheckout', { fineId });
+    if (result.ok && result.redirectUrl) {
       return {
         ok: true,
-        data: { orderId: res.data.orderId, redirectUrl: res.data.redirectUrl },
+        data: { orderId: result.orderId, redirectUrl: result.redirectUrl },
       };
     }
     return {
@@ -91,17 +90,25 @@ export async function createFineCheckout(
       reason: 'unknown_error',
       message: 'Respons checkout tidak valid.',
     };
-  } catch (e: any) {
+  } catch (e) {
     logServiceError({
       service: 'paymentService',
       operation: 'createFineCheckout',
       scope: fineId,
       error: e,
     });
+    const error = (e ?? {}) as { reason?: unknown; message?: unknown };
     const message =
-      typeof e?.message === 'string' && e.message
-        ? e.message
+      typeof error.message === 'string' && error.message
+        ? error.message
         : 'Gagal membuat checkout.';
-    return { ok: false, reason: e?.code ?? 'unknown_error', message };
+    return {
+      ok: false,
+      reason:
+        typeof error.reason === 'string' && error.reason
+          ? error.reason
+          : 'unknown_error',
+      message,
+    };
   }
 }

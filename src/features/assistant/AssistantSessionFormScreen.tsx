@@ -301,7 +301,10 @@ export function AssistantSessionFormScreen({ route, navigation }: Props) {
             onChange={(id) => {
               setPickedLabId(id);
               setLabError(undefined);
-              relocateSelection(day, selectableLabs.find((l) => l.id === id));
+              relocateSelection(
+                day,
+                selectableLabs.find((l) => l.id === id),
+              );
             }}
             error={labError}
           />

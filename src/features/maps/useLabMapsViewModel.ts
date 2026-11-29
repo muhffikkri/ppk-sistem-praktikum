@@ -53,9 +53,7 @@ export function useLabMapsViewModel() {
   // Hitung ulang saat menit berganti agar status lab tidak bergantung pada snapshot.
   const activities = useMemo(
     () =>
-      source
-        ? computeLabActivities(source.labs, source.sessions, now)
-        : [],
+      source ? computeLabActivities(source.labs, source.sessions, now) : [],
     [source, now],
   );
   const selectedLab = useMemo(

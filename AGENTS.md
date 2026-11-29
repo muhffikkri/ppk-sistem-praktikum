@@ -77,8 +77,9 @@ effort where the compiler cannot help:
 - Read `design.md` before any UI change; it is the source of truth for
   tokens, chrome, and navigation.
 - Root/navbar pages use `RootTopBar` (`AppTopBar`). Detail, login, form, and
-  every pushed page use `BackButton` only. The dock scanner (`BarcodeScan`
-  with `fromDock: true`) is a root page.
+  every pushed page use `BackButton` as their only bar; a form that needs a
+  visible page title may add a `Header` directly below it (no top bar). The
+  dock scanner (`BarcodeScan` with `fromDock: true`) is a root page.
 - Data states: loading → `SkeletonList`, failure → `ErrorState` with
   `onRetry`, empty → `EmptyState` with an action. `LoadingState` is only for
   waiting on a process (camera, QR, location).

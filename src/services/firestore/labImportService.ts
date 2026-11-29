@@ -1,5 +1,3 @@
-import { httpsCallable } from 'firebase/functions';
-
 import { parseCoordinate } from '../../domain/geofenceRules';
 import {
   type ImportEntityType,
@@ -7,7 +5,7 @@ import {
   type ImportPreviewRow,
   summarizeImportExecution,
 } from '../../domain/labImportRules';
-import { functions } from '../firebase';
+import { callServerAction } from '../sessionServer/serverAction';
 import { changeLabAssignment } from './labDistributionService';
 import { logServiceError } from './serviceLog';
 
@@ -29,13 +27,12 @@ export async function executeLabImport(
   target: ImportTarget,
 ): Promise<ImportExecutionSummary> {
   const executed = new Map<number, { ok: boolean; message: string }>();
-  const saveLab = httpsCallable(functions, 'importLab');
   for (const row of rows) {
     if (row.decision !== 'accepted' || row.errors.length > 0) continue;
     try {
       if (entityType === 'lab') {
         const fields = row.fields;
-        await saveLab({
+        await callServerAction('/importLab', {
           courseId: target.courseId,
           input: {
             name: fields.name,

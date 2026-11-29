@@ -279,15 +279,17 @@ HTML referensi `data-purpose="brand-header"`:
   (dot merah bila belum dibaca), profil. `RootTopBar` menyusun semua ini.
 
 **Pushed screens — `BackButton`.** Login, register, pilih peran, detail
-sesi, form, rekap, Notifications, LabMaps, scanner dari detail: **hanya**
-`BackButton` (ghost `chevron-back`, label "Kembali" / "Tutup"). Tidak ada
-`AppTopBar`, tidak ada `Header`, tidak ada native header
-(`headerShown: false`). `TopBar` lama sudah dihapus — jangan dibuat lagi.
-Judul/info tetap disampaikan oleh konten halaman (`Card`, `EmptyState`,
-`ErrorState`, `SectionHeader`), bukan oleh bar di atas.
+sesi, form, rekap, Notifications, LabMaps, scanner dari detail: `BackButton`
+(ghost `chevron-back`, label "Kembali" / "Tutup") adalah satu-satunya bar.
+Tidak ada `AppTopBar` maupun native header (`headerShown: false`). `TopBar`
+lama sudah dihapus — jangan dibuat lagi. Form yang memerlukan judul halaman
+boleh memakai `Header` ringkas tepat di bawah `BackButton` (mis. "Ajukan
+izin"); judul/info lain tetap disampaikan oleh konten halaman (`Card`,
+`EmptyState`, `ErrorState`, `SectionHeader`).
 
-`Header` besar hanya dipakai pada halaman root/navbar yang memang perlu
-judul editorial (mis. sapaan Beranda, "Profil", "Jadwal hari ini").
+`Header` dengan `eyebrow`/`accent` hanya dipakai pada halaman root/navbar yang
+memang perlu judul editorial (mis. sapaan Beranda, "Profil", "Jadwal hari
+ini"). Pada pushed form, `Header` cukup `title` (+ `description` opsional).
 
 ### Header
 

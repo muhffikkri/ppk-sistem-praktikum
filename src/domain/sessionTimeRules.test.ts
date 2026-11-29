@@ -89,7 +89,10 @@ describe('grid blok jam sesi', () => {
       at(10),
       { id: 'lab-a', name: 'Lab A' },
     );
-    assert.deepEqual([...occupied].sort((a, b) => a - b), [9, 10]);
+    assert.deepEqual(
+      [...occupied].sort((a, b) => a - b),
+      [9, 10],
+    );
   });
 
   it('occupiedHourBlocks mengecualikan sesi yang sedang diedit', () => {

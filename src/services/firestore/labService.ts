@@ -15,8 +15,6 @@ import {
   where,
   type Unsubscribe,
 } from 'firebase/firestore';
-import { httpsCallable } from 'firebase/functions';
-
 import {
   hasLabInputErrors,
   validateLabInput,
@@ -24,8 +22,8 @@ import {
 import type { Lab, LabInput } from '../../domain/geoTypes';
 import type { AsyncActionResult } from '../../domain/types';
 import { DEFAULT_TOLERANCE_MINUTES } from '../../domain/lateToleranceRules';
-import { db, functions } from '../firebase';
-import { callableFailureReason } from './callableFailure';
+import { db } from '../firebase';
+import { callServerAction } from '../sessionServer/serverAction';
 import { logServiceError } from './serviceLog';
 
 const LABS = 'labs';
@@ -39,10 +37,15 @@ export const LAB_IN_USE_MESSAGE =
 function toFailure(e: unknown, operation: string): AsyncFailure {
   logServiceError({ service: 'labService', operation, error: e });
 
-  const code =
-    typeof e === 'object' && e !== null && 'code' in e
-      ? String((e as { code?: unknown }).code)
-      : '';
+  const error = (e ?? {}) as { code?: unknown; reason?: unknown };
+  const code = typeof error.code === 'string' ? error.code : '';
+  if (typeof error.reason === 'string' && error.reason) {
+    return {
+      ok: false,
+      reason: error.reason,
+      message: e instanceof Error ? e.message : 'Permintaan server gagal.',
+    };
+  }
   if (code === 'permission-denied' || code === 'functions/permission-denied') {
     return {
       ok: false,
@@ -235,10 +238,11 @@ export async function setLabActive(
 
 export async function deleteLab(labId: string): Promise<AsyncActionResult> {
   try {
-    await httpsCallable(functions, 'deleteLabSafely')({ labId });
+    await callServerAction('/deleteLabSafely', { labId });
     return { ok: true };
   } catch (e) {
-    if (callableFailureReason(e) === 'lab_in_use') {
+    const reason = (e as { reason?: unknown } | null)?.reason;
+    if (reason === 'lab_in_use') {
       return { ok: false, reason: 'lab_in_use', message: LAB_IN_USE_MESSAGE };
     }
     return toFailure(e, 'deleteLab');
