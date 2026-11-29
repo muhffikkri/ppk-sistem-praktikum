@@ -5,13 +5,36 @@ import {
   blockHourOf,
   defaultEndHour,
   endHourOptions,
+  firstFreeHourBlock,
   formatHourLabel,
+  nextHourBlockSelection,
+  occupiedHourBlocks,
   startHourOptions,
   validateSessionTimeBlock,
 } from './sessionTimeRules';
+import type { Session } from './types';
 
 const at = (hour: number, minute = 0, day = 26) =>
   new Date(2026, 10, day, hour, minute);
+
+const session = (
+  id: string,
+  start: number,
+  end: number,
+  overrides: Partial<Session> = {},
+): Session => ({
+  id,
+  courseName: 'Praktikum PPK',
+  groupName: 'A',
+  labId: 'lab-a',
+  lab: 'Lab A',
+  startsAt: at(start).toISOString(),
+  endsAt: at(end).toISOString(),
+  status: 'scheduled',
+  openedAt: null,
+  closedAt: null,
+  ...overrides,
+});
 
 const reason = (start: Date, end: Date) => {
   const result = validateSessionTimeBlock(start, end);
@@ -47,6 +70,82 @@ describe('pilihan jam sesi (#69)', () => {
     assert.equal(blockHourOf(at(9), options), 9);
     assert.equal(blockHourOf(at(9, 31), options), null);
     assert.equal(blockHourOf(at(6), options), null);
+  });
+});
+
+describe('grid blok jam sesi', () => {
+  it('occupiedHourBlocks hanya menandai jam terisi pada lab dan hari yang sama', () => {
+    const occupied = occupiedHourBlocks(
+      [
+        session('s1', 9, 11),
+        session('s2', 15, 16, { labId: 'lab-b', lab: 'Lab B' }),
+        session('s3', 17, 18, { status: 'cancelled' }),
+        session('s4', 18, 19, {
+          startsAt: at(18, 0, 27).toISOString(),
+          endsAt: at(19, 0, 27).toISOString(),
+        }),
+        session('s5', 12, 13, { startsAt: at(12, 0, 27).toISOString() }),
+      ],
+      at(10),
+      { id: 'lab-a', name: 'Lab A' },
+    );
+    assert.deepEqual([...occupied].sort((a, b) => a - b), [9, 10]);
+  });
+
+  it('occupiedHourBlocks mengecualikan sesi yang sedang diedit', () => {
+    const occupied = occupiedHourBlocks(
+      [session('edit', 9, 11)],
+      at(10),
+      { id: 'lab-a', name: 'Lab A' },
+      'edit',
+    );
+    assert.equal(occupied.size, 0);
+  });
+
+  it('occupiedHourBlocks mengenali lab lama tanpa labId dari labelnya', () => {
+    const occupied = occupiedHourBlocks(
+      [session('legacy', 9, 10, { labId: undefined })],
+      at(10),
+      { id: 'lab-a', name: 'lab a' },
+    );
+    assert.deepEqual([...occupied], [9]);
+  });
+
+  it('firstFreeHourBlock memilih rentang bebas pertama dan memotong di 20.00', () => {
+    const occupied = new Set([9, 10]);
+    assert.deepEqual(firstFreeHourBlock(occupied, 9), {
+      startHour: 7,
+      endHour: 9,
+    });
+    assert.deepEqual(firstFreeHourBlock(new Set<number>(), 19, 4), {
+      startHour: 19,
+      endHour: 20,
+    });
+    assert.deepEqual(firstFreeHourBlock(new Set([7, 8]), 7, 1), {
+      startHour: 9,
+      endHour: 10,
+    });
+  });
+
+  it('nextHourBlockSelection mengikuti aturan pilihan grid', () => {
+    const occupied = new Set([9]);
+    assert.deepEqual(nextHourBlockSelection(12, null, null, occupied), {
+      startHour: 12,
+      endHour: 13,
+    });
+    assert.deepEqual(nextHourBlockSelection(12, 12, 14, occupied), {
+      startHour: 12,
+      endHour: 13,
+    });
+    assert.deepEqual(nextHourBlockSelection(14, 12, 13, occupied), {
+      startHour: 12,
+      endHour: 15,
+    });
+    assert.deepEqual(nextHourBlockSelection(9, 12, 13, occupied), null);
+    assert.deepEqual(nextHourBlockSelection(19, 7, 8, occupied), {
+      startHour: 19,
+      endHour: 20,
+    });
   });
 });
 
