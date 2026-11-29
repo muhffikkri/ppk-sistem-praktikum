@@ -14,6 +14,7 @@ import {
   SkeletonList,
   SectionHeader,
   SegmentedControl,
+  Stack,
   type SegmentedOption,
 } from '../../shared/ui';
 import { AttendanceRecordCard } from '../attendance/AttendanceRecordCard';
@@ -121,43 +122,51 @@ export function StudentAttendanceHistoryScreen({ navigation }: Props) {
               />
             }
           />
-          <AttendanceSummary
-            metrics={[
-              {
-                key: 'total',
-                label: 'Total sesi',
-                value: `${total} / ${sessions.length} sesi`,
-                caption: 'Catatan presensi valid',
-              },
-              {
-                key: 'rate',
-                label: 'Persentase',
-                value: sessions.length > 0 ? `${rate}%` : '–',
-                caption:
-                  sessions.length > 0
-                    ? 'Dari seluruh sesi terdaftar'
-                    : 'Belum ada sesi tercatat',
-                captionTone: 'violet',
-              },
-            ]}
-            breakdown={[
-              {
-                key: 'onTime',
-                label: 'Tepat waktu',
-                value: counts.onTime,
-              },
-              {
-                key: 'late',
-                label: 'Terlambat',
-                value: counts.late,
-              },
-              {
-                key: 'unknown',
-                label: 'Tanpa jadwal',
-                value: counts.unknown,
-              },
-            ]}
-          />
+          <Stack gap="sm">
+            <AttendanceSummary
+              metrics={[
+                {
+                  key: 'total',
+                  label: 'Total sesi',
+                  value: `${total} / ${sessions.length} sesi`,
+                  caption: 'Catatan presensi valid',
+                },
+                {
+                  key: 'rate',
+                  label: 'Persentase',
+                  value: sessions.length > 0 ? `${rate}%` : '–',
+                  caption:
+                    sessions.length > 0
+                      ? 'Dari seluruh sesi terdaftar'
+                      : 'Belum ada sesi tercatat',
+                  captionTone: 'violet',
+                },
+              ]}
+              breakdown={[
+                {
+                  key: 'onTime',
+                  label: 'Tepat waktu',
+                  value: counts.onTime,
+                },
+                {
+                  key: 'late',
+                  label: 'Terlambat',
+                  value: counts.late,
+                },
+                {
+                  key: 'unknown',
+                  label: 'Tanpa jadwal',
+                  value: counts.unknown,
+                },
+              ]}
+            />
+            <Button
+              label="Pengajuan Izin"
+              variant="soft"
+              icon="mail-outline"
+              onPress={() => navigation.navigate('StudentLeaveList')}
+            />
+          </Stack>
           <SegmentedControl
             options={options}
             value={filter}

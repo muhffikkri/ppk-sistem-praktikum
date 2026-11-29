@@ -1,11 +1,12 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../app/navigation';
 import {
+  BackButton,
   EmptyState,
+  Header,
   Screen,
   SectionHeader,
   Stack,
-  BackButton,
 } from '../../shared/ui';
 import { ListFeedback, RequestCard } from './components';
 import { StudentLeaveSessionPicker } from './StudentLeaveSessionPicker';
@@ -18,6 +19,11 @@ export function StudentLeaveListScreen({
   return (
     <Screen>
       <BackButton onPress={() => navigation.goBack()} />
+
+      <Header
+        title="Pengajuan Izin"
+        description="Ajukan & pantau status izin praktikum"
+      />
 
       <StudentLeaveSessionPicker
         onSelect={(sessionId) =>
