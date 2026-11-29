@@ -498,8 +498,9 @@ src/
 - **Detail sesi:** `BackButton` saja di atas, lalu `Banner` (feedback) +
   `Card` berisi info row + aksi (`Button`). Praktikan: status presensi +
   waktu. Asisten: jumlah hadir + buka/tutup. Tanpa `Header`/top bar.
-- **Beranda asisten:** cuplikan 2 sesi Jadwal dan 2 sesi Presensi; tombol
-  "Lihat semua" membuka `AssistantAllSessions` / `AssistantAllAttendance`,
+- **Beranda asisten:** cuplikan 2 sesi Jadwal selanjutnya hari ini dan 2 sesi
+  Presensi; tombol "Lihat semua" membuka `AssistantAllSessions` /
+  `AssistantAllAttendance`,
   kartu sesi membuka detail/rekap yang lengkap. Hero sesi aktif menyorot
   topik (`session.title`) seperti highlight knowledge pada praktikan.
 - **Rekap asisten:** summary metrik + filter, lalu riwayat per sesi —

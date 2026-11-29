@@ -5,6 +5,7 @@ import { StyleSheet, View } from 'react-native';
 
 import type { RootStackParamList } from '../../app/navigation';
 import { openDockTab } from '../../app/openDockTab';
+import { upcomingSessionsToday } from '../../domain/sessionPreviews';
 import { isWithinOpenWindow } from '../../domain/sessionRules';
 import type { Session } from '../../domain/types';
 import { colors, radius, spacing } from '../../theme/tokens';
@@ -46,7 +47,7 @@ import {
 type Nav = NativeStackNavigationProp<RootStackParamList, 'DockTabs'>;
 
 // Beranda hanya cuplikan; daftar lengkapnya ada di halaman Jadwal/Presensi.
-const SCHEDULE_PREVIEW_LIMIT = 2;
+const UPCOMING_PREVIEW_LIMIT = 2;
 const ATTENDANCE_PREVIEW_LIMIT = 2;
 
 /** "A" -> "Kelas A", tanpa menggandakan "Kelas" pada data yang sudah lengkap. */
@@ -84,7 +85,7 @@ function HeroHighlight({
   );
 }
 
-function TodaySessionCard({
+function UpcomingSessionCard({
   session,
   onPress,
 }: {
@@ -196,7 +197,13 @@ export function AssistantHome({ navigation }: { navigation: Nav }) {
   const pendingHere = active
     ? pending.filter((r) => r.sessionId === active.id).length
     : 0;
-  const schedulePreview = todaySessions.slice(0, SCHEDULE_PREVIEW_LIMIT);
+  // Hero sudah menampilkan sesi aktif/terdekat, jadi cuplikan ini hanya sesi
+  // setelahnya pada hari yang sama.
+  const upcomingPreview = upcomingSessionsToday(
+    vm.sessions.filter((session) => session.id !== active?.id),
+    today,
+    UPCOMING_PREVIEW_LIMIT,
+  );
   const attendanceGroups = byStart
     .map((session) =>
       buildSessionAttendanceGroup(
@@ -386,15 +393,15 @@ export function AssistantHome({ navigation }: { navigation: Nav }) {
           <QuickActionGrid actions={quickActions} />
         </View>
 
-        {schedulePreview.length > 0 ? (
+        {upcomingPreview.length > 0 ? (
           <View style={styles.section}>
             <SectionHeader
-              title={`Jadwal hari ini (${todaySessions.length})`}
+              title="Sesi selanjutnya hari ini"
               actionLabel="Lihat semua"
               onAction={() => navigation.navigate('AssistantAllSessions')}
             />
-            {schedulePreview.map((session) => (
-              <TodaySessionCard
+            {upcomingPreview.map((session) => (
+              <UpcomingSessionCard
                 key={session.id}
                 session={session}
                 onPress={() =>
