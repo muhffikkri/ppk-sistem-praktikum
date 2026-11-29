@@ -5,6 +5,7 @@ import { StyleSheet, View } from 'react-native';
 
 import type { RootStackParamList } from '../../app/navigation';
 import { openDockTab } from '../../app/openDockTab';
+import { isWithinOpenWindow } from '../../domain/sessionRules';
 import type { Session } from '../../domain/types';
 import { colors, radius, spacing } from '../../theme/tokens';
 import {
@@ -30,6 +31,7 @@ import {
 } from '../../shared/ui';
 import { formatWeekdayDayMonth } from '../../shared/format/date';
 import { useTransientFeedback } from '../../shared/navigation/useTransientFeedback';
+import { useMinuteClock } from '../../shared/time/useMinuteClock';
 import { useAssistantSessionsViewModel, useAuth } from '../../state';
 import { SessionAttendancePreviewCard } from '../attendance/SessionAttendancePreviewCard';
 import { buildSessionAttendanceGroup } from '../attendance/sessionAttendanceGroups';
@@ -135,6 +137,7 @@ export function AssistantHome({ navigation }: { navigation: Nav }) {
   const [confirmClose, setConfirmClose] = useState(false);
   const [busy, setBusy] = useState(false);
   const { feedback, showFeedback, clearFeedback } = useTransientFeedback();
+  const now = useMinuteClock();
 
   const topBar = <RootTopBar />;
 
@@ -160,7 +163,7 @@ export function AssistantHome({ navigation }: { navigation: Nav }) {
     );
   }
 
-  const today = new Date();
+  const today = now;
   const isSameDay = (iso: string) => {
     const d = new Date(iso);
     return (
@@ -179,6 +182,8 @@ export function AssistantHome({ navigation }: { navigation: Nav }) {
     todaySessions.find((s) => s.status === 'open') ??
     byStart.find((s) => s.status === 'open') ??
     byStart.find((s) => s.status === 'scheduled');
+  const canOpenActive =
+    active?.status === 'scheduled' && isWithinOpenWindow(active, now.getTime());
 
   const pending = leave.leaveRequests.filter((r) => r.status === 'pending');
   const records = active ? vm.getAttendanceForSession(active.id) : [];
@@ -350,6 +355,7 @@ export function AssistantHome({ navigation }: { navigation: Nav }) {
                 variant="outline"
                 icon="chevron-forward-outline"
                 loading={busy}
+                disabled={active.status === 'scheduled' && !canOpenActive}
                 onPress={() =>
                   active.status === 'scheduled'
                     ? run('open')
