@@ -20,6 +20,8 @@ import { AssistantAllAttendanceScreen } from '../features/assistant/AssistantAll
 import { AssistantAttendanceRosterScreen } from '../features/assistant/AssistantAttendanceRosterScreen';
 import { AssistantScheduleScreen } from '../features/assistant/AssistantScheduleScreen';
 import { AssistantSessionDetailScreen } from '../features/assistant/AssistantSessionDetailScreen';
+import { AslabAttendanceScreen } from '../features/dashboard/AslabAttendanceScreen';
+import { AslabScheduleScreen } from '../features/dashboard/AslabScheduleScreen';
 import { AssistantSessionQrScreen } from '../features/assistant/AssistantSessionQrScreen';
 import { StudentAttendanceHistoryScreen } from '../features/student/StudentAttendanceHistoryScreen';
 import { StudentScheduleScreen } from '../features/student/StudentScheduleScreen';
@@ -83,6 +85,8 @@ const DOCK_PAGE_ROUTES = Object.fromEntries(
 type DockPageProps = {
   tab: DockTabKey;
   role: ActorRole;
+  /** Aslab memakai dashboard organisasi, bukan tampilan asprak. */
+  isAslab: boolean;
   navigation: NativeStackScreenProps<
     RootStackParamList,
     'DockTabs'
@@ -92,12 +96,16 @@ type DockPageProps = {
 const DockPage = memo(function DockPage({
   tab,
   role,
+  isAslab,
   navigation,
 }: DockPageProps) {
   const nav = navigation as any;
   const route = DOCK_PAGE_ROUTES[tab] as any;
   if (tab === 'Home') return <HomeScreen navigation={nav} route={route} />;
   if (tab === 'Schedule') {
+    if (isAslab) {
+      return <AslabScheduleScreen navigation={nav} route={route} />;
+    }
     return role === 'asisten' ? (
       <AssistantScheduleScreen navigation={nav} route={route} />
     ) : (
@@ -105,6 +113,9 @@ const DockPage = memo(function DockPage({
     );
   }
   if (tab === 'Attendance') {
+    if (isAslab) {
+      return <AslabAttendanceScreen navigation={nav} route={route} />;
+    }
     return role === 'asisten' ? (
       <AssistantAllAttendanceScreen navigation={nav} route={route} />
     ) : (
@@ -119,6 +130,8 @@ function DockTabsScreen({
   route,
 }: NativeStackScreenProps<RootStackParamList, 'DockTabs'>) {
   const actorRole = useActorRole();
+  const { user } = useAuth();
+  const isAslab = user?.role === 'lab_assistant';
   const activeTab = (route.params?.tab as DockTabKey | undefined) ?? 'Home';
   const activeIndex = Math.max(0, DOCK_ORDER.indexOf(activeTab));
   const pagerRef = useRef<PagerView>(null);
@@ -157,7 +170,12 @@ function DockTabsScreen({
         <View key={key} style={styles.page} collapsable={false}>
           {mounted.has(key) ? (
             <DockTabActiveProvider active={key === activeTab}>
-              <DockPage tab={key} role={actorRole} navigation={navigation} />
+              <DockPage
+                tab={key}
+                role={actorRole}
+                isAslab={isAslab}
+                navigation={navigation}
+              />
             </DockTabActiveProvider>
           ) : null}
         </View>
@@ -243,6 +261,11 @@ const AslabLabImportScreen = lazyScreen<'AslabLabImport'>(
   () => import('../features/labs/AslabLabImportScreen'),
   'AslabLabImportScreen',
   'Memuat laboratorium…',
+);
+const AslabAttendanceRosterScreen = lazyScreen<'AslabAttendanceRoster'>(
+  () => import('../features/dashboard/AslabAttendanceRosterScreen'),
+  'AslabAttendanceRosterScreen',
+  'Memuat rekap sesi…',
 );
 const CalendarScreen = lazyScreen<'Calendar'>(
   () => import('./CalendarScreen'),
@@ -443,6 +466,11 @@ export function AppNavigator() {
                       <Stack.Screen
                         name="AslabLabImport"
                         component={AslabLabImportScreen}
+                      />
+                      <Stack.Screen
+                        name="AslabAttendanceRoster"
+                        component={AslabAttendanceRosterScreen}
+                        options={{ headerShown: false }}
                       />
                     </Stack.Group>
                   ) : null}

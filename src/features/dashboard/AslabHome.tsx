@@ -3,12 +3,16 @@ import { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import type { RootStackParamList } from '../../app/navigation';
-import type { DashboardPeriod } from '../../domain/labDashboardRules';
+import type {
+  DashboardPeriod,
+  LabDashboardAttentionKey,
+} from '../../domain/labDashboardRules';
 import { formatWeekdayDayMonth } from '../../shared/format/date';
 import {
   EmptyState,
   ErrorState,
   Header,
+  ListRow,
   QuickActionGrid,
   Screen,
   SectionHeader,
@@ -18,6 +22,7 @@ import {
   StatRow,
   StatusBadge,
   Text,
+  type BadgeTone,
   type QuickAction,
 } from '../../shared/ui';
 import { spacing } from '../../theme/tokens';
@@ -33,6 +38,15 @@ type Nav = NativeStackNavigationProp<RootStackParamList, 'DockTabs'>;
 
 const UPCOMING_LIMIT = 4;
 const HISTORY_PREVIEW = 5;
+const SCOPE_PREVIEW = 3;
+
+const ATTENTION_TONE: Record<LabDashboardAttentionKey, BadgeTone> = {
+  lab_without_assistant: 'lavender',
+  lab_without_participant: 'neutral',
+  session_without_lab: 'danger',
+  expired_open: 'danger',
+  overlap: 'pink',
+};
 
 /** Beranda Aslab: pemantauan seluruh lab dalam cakupan mata kuliah. */
 export function AslabHome({ navigation }: { navigation: Nav }) {
@@ -44,6 +58,11 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
   const { summary, now } = vm;
   const labIds = useMemo(() => vm.labs.map((lab) => lab.id), [vm.labs]);
   const finance = useAslabFinance(labIds, vm.range);
+  const scopeText = useMemo(() => {
+    const preview = vm.courseIds.slice(0, SCOPE_PREVIEW).join(' · ');
+    const rest = vm.courseIds.length - SCOPE_PREVIEW;
+    return rest > 0 ? `${preview} · +${rest} MK` : preview;
+  }, [vm.courseIds]);
 
   const changePeriod = useCallback((next: DashboardPeriod) => {
     setPeriod(next);
@@ -151,19 +170,57 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
       <View style={styles.feed}>
         {header}
 
-        <StatRow>
-          <StatCard
-            variant="panel"
-            value={summary.labCount}
-            suffix={`· ${summary.activeLabCount} aktif`}
-            label="Laboratorium dikelola"
+        <View style={styles.section}>
+          <StatRow>
+            <StatCard
+              variant="panel"
+              value={summary.labCount}
+              suffix={`· ${summary.activeLabCount} aktif`}
+              label="Lab dikelola"
+            />
+            <StatCard
+              variant="panel"
+              value={summary.participantCount}
+              label="Praktikan"
+            />
+            <StatCard
+              variant="panel"
+              value={summary.assistantCount}
+              label="Asprak ditugaskan"
+            />
+          </StatRow>
+          <Text variant="caption" tone="muted" numberOfLines={2}>
+            {`Cakupan mata kuliah: ${scopeText}`}
+          </Text>
+        </View>
+
+        <View style={styles.section}>
+          <SectionHeader
+            title={`Perlu perhatian (${summary.attention.length})`}
+            actionLabel={
+              summary.attention.length > 0 ? 'Lengkapi distribusi' : undefined
+            }
+            onAction={() => navigation.navigate('AslabLabDistribution')}
           />
-          <StatCard
-            variant="panel"
-            value={summary.participantCount}
-            label="Praktikan terdaftar"
-          />
-        </StatRow>
+          {summary.attention.length > 0 ? (
+            summary.attention.map((item) => (
+              <ListRow
+                key={item.key}
+                title={item.label}
+                trailing={
+                  <StatusBadge
+                    label={String(item.count)}
+                    tone={ATTENTION_TONE[item.key]}
+                  />
+                }
+              />
+            ))
+          ) : (
+            <Text variant="caption" tone="muted">
+              Distribusi lab dan jadwal sudah terorganisasi.
+            </Text>
+          )}
+        </View>
 
         <QuickActionGrid actions={quickActions} />
 

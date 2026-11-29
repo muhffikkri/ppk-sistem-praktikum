@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Lab } from '../../domain/geoTypes';
 import {
   buildLabDashboard,
+  mergeById,
   periodRange,
   type DashboardPeriod,
   type LabDashboardSummary,
@@ -32,11 +33,14 @@ export type AslabDashboardViewModel = {
   summary: LabDashboardSummary;
   courseIds: string[];
   labs: Lab[];
+  classes: PracticalClass[];
+  /** Sesi gabungan dari jendela berjalan dan periode terpilih (tanpa duplikat). */
+  sessions: Session[];
   now: Date;
   retry: () => void;
 };
 
-function useCourseIds(): string[] {
+export function useCourseIds(): string[] {
   const { user } = useAuth();
   // Kunci string menjaga referensi array tetap stabil antar-render profil.
   const key = [...(user?.managedCourseIds ?? [])]
@@ -134,17 +138,21 @@ export function useAslabDashboard(
   const labList = labs ?? NO_LABS;
   const classList = classes ?? NO_CLASSES;
 
+  const sessions = useMemo(
+    () => mergeById(periodSessions, currentSessions),
+    [periodSessions, currentSessions],
+  );
   const summary = useMemo(
     () =>
       buildLabDashboard({
         labs: labList,
         classes: classList,
-        periodSessions,
-        currentSessions,
+        periodSessions: sessions,
+        currentSessions: NO_SESSIONS,
         range,
         now,
       }),
-    [labList, classList, periodSessions, currentSessions, range, now],
+    [labList, classList, sessions, range, now],
   );
 
   const retry = useCallback(() => {
@@ -165,6 +173,8 @@ export function useAslabDashboard(
     summary,
     courseIds,
     labs: labList,
+    classes: classList,
+    sessions,
     now,
     retry,
   };

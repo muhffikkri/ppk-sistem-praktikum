@@ -7,6 +7,7 @@
  */
 
 import type { Lab } from './geoTypes';
+import { sessionsOverlap } from './labSlotRules';
 import { isSessionLive } from './sessionRules';
 import type { PracticalClass, Session } from './types';
 
@@ -28,15 +29,34 @@ export type LabDashboardRow = {
   periodSessionCount: number;
 };
 
+export type LabDashboardAttentionKey =
+  | 'lab_without_assistant'
+  | 'lab_without_participant'
+  | 'session_without_lab'
+  | 'expired_open'
+  | 'overlap';
+
+export type LabDashboardAttention = {
+  key: LabDashboardAttentionKey;
+  label: string;
+  count: number;
+};
+
 export type LabDashboardSummary = {
   labCount: number;
   activeLabCount: number;
   /** Praktikan unik di seluruh kelas dalam cakupan. */
   participantCount: number;
+  /** Asprak unik dari kelas dan sesi dalam cakupan. */
+  assistantCount: number;
+  /** Lab aktif yang sudah memiliki minimal satu asprak penanggung jawab. */
+  assignedLabCount: number;
   /** Sesi tidak dibatalkan yang dimulai pada periode terpilih. */
   periodSessionCount: number;
   /** Praktikan unik yang terdaftar di sesi periode terpilih. */
   periodParticipantCount: number;
+  /** Anomali distribusi/jadwal yang perlu ditindaklanjuti Aslab. */
+  attention: LabDashboardAttention[];
   labs: LabDashboardRow[];
   live: Session[];
   upcoming: Session[];
@@ -112,12 +132,118 @@ function isFinished(session: Session, nowMs: number): boolean {
   return Date.parse(session.endsAt) <= nowMs;
 }
 
-function mergeById(...lists: readonly (readonly Session[])[]): Session[] {
+export function mergeById(
+  ...lists: readonly (readonly Session[])[]
+): Session[] {
   const byId = new Map<string, Session>();
   for (const list of lists) {
     for (const session of list) byId.set(session.id, session);
   }
   return [...byId.values()];
+}
+
+function idsByLab(
+  sessions: readonly Session[],
+  classes: readonly PracticalClass[],
+  pick: (
+    session: Session | null,
+    cls: PracticalClass | null,
+  ) => readonly string[],
+): Map<string, Set<string>> {
+  const classById = new Map(classes.map((cls) => [cls.id, cls]));
+  const byLab = new Map<string, Set<string>>();
+  const add = (labId: string | undefined, ids: readonly string[]) => {
+    if (!labId) return;
+    const set = byLab.get(labId) ?? new Set<string>();
+    for (const id of ids) if (id) set.add(id);
+    byLab.set(labId, set);
+  };
+
+  for (const cls of classes) add(cls.labId, pick(null, cls));
+  for (const session of sessions) {
+    const cls = classById.get(session.classId ?? '') ?? null;
+    add(session.labId ?? cls?.labId, pick(session, cls));
+  }
+  return byLab;
+}
+
+function countOverlaps(sessions: readonly Session[]): number {
+  const byLab = new Map<string, Session[]>();
+  for (const session of sessions) {
+    if (session.status === 'cancelled' || !session.labId) continue;
+    const list = byLab.get(session.labId) ?? [];
+    list.push(session);
+    byLab.set(session.labId, list);
+  }
+
+  let count = 0;
+  for (const list of byLab.values()) {
+    const sorted = [...list].sort(byStartAsc);
+    for (let i = 0; i < sorted.length; i += 1) {
+      const current = {
+        labId: sorted[i].labId,
+        startsAtMs: Date.parse(sorted[i].startsAt),
+        endsAtMs: Date.parse(sorted[i].endsAt),
+      };
+      for (let j = i + 1; j < sorted.length; j += 1) {
+        const nextStart = Date.parse(sorted[j].startsAt);
+        if (nextStart >= current.endsAtMs) break;
+        if (
+          sessionsOverlap(current, {
+            labId: sorted[j].labId,
+            startsAtMs: nextStart,
+            endsAtMs: Date.parse(sorted[j].endsAt),
+          })
+        ) {
+          count += 1;
+        }
+      }
+    }
+  }
+  return count;
+}
+
+function buildAttention({
+  activeLabs,
+  assistantsByLab,
+  participantsByLab,
+  sessionWithoutLabCount,
+  expiredOpenCount,
+  overlapCount,
+}: {
+  activeLabs: readonly Lab[];
+  assistantsByLab: Map<string, Set<string>>;
+  participantsByLab: Map<string, Set<string>>;
+  sessionWithoutLabCount: number;
+  expiredOpenCount: number;
+  overlapCount: number;
+}): LabDashboardAttention[] {
+  const entries: LabDashboardAttention[] = [
+    {
+      key: 'lab_without_assistant',
+      label: 'Lab tanpa asprak',
+      count: activeLabs.filter((lab) => !assistantsByLab.get(lab.id)?.size)
+        .length,
+    },
+    {
+      key: 'lab_without_participant',
+      label: 'Lab tanpa praktikan',
+      count: activeLabs.filter((lab) => !participantsByLab.get(lab.id)?.size)
+        .length,
+    },
+    {
+      key: 'session_without_lab',
+      label: 'Sesi tanpa lab',
+      count: sessionWithoutLabCount,
+    },
+    {
+      key: 'expired_open',
+      label: 'Sesi belum ditutup',
+      count: expiredOpenCount,
+    },
+    { key: 'overlap', label: 'Jadwal bentrok', count: overlapCount },
+  ];
+  return entries.filter((entry) => entry.count > 0);
 }
 
 export function buildLabDashboard({
@@ -181,12 +307,51 @@ export function buildLabDashboard({
       a.lab.name.localeCompare(b.lab.name),
   );
 
+  const assistantIds = new Set<string>();
+  for (const cls of classes) {
+    for (const uid of cls.assistantIds ?? []) assistantIds.add(uid);
+  }
+  for (const session of sessions) {
+    for (const uid of session.assistantIds ?? []) assistantIds.add(uid);
+  }
+
+  const activeLabs = labs.filter((lab) => lab.isActive);
+  const assistantsByLab = idsByLab(sessions, classes, (session, cls) => [
+    ...(cls?.assistantIds ?? []),
+    ...(session?.assistantIds ?? []),
+  ]);
+  const participantsByLab = idsByLab(sessions, classes, (session, cls) => [
+    ...(cls?.participantIds ?? []),
+    ...(session?.participantIds ?? []),
+  ]);
+  const sessionWithoutLabCount = sessions.filter(
+    (session) =>
+      session.status !== 'cancelled' &&
+      !session.labId &&
+      !classById.get(session.classId ?? '')?.labId,
+  ).length;
+  const expiredOpenCount = sessions.filter(
+    (session) => session.status === 'open' && !isSessionLive(session, nowMs),
+  ).length;
+
   return {
     labCount: labs.length,
-    activeLabCount: labs.filter((lab) => lab.isActive).length,
+    activeLabCount: activeLabs.length,
     participantCount: participants.size,
+    assistantCount: assistantIds.size,
+    assignedLabCount: activeLabs.filter(
+      (lab) => assistantsByLab.get(lab.id)?.size,
+    ).length,
     periodSessionCount: heldInPeriod.length,
     periodParticipantCount: periodParticipants.size,
+    attention: buildAttention({
+      activeLabs,
+      assistantsByLab,
+      participantsByLab,
+      sessionWithoutLabCount,
+      expiredOpenCount,
+      overlapCount: countOverlaps(sessions),
+    }),
     labs: rows,
     live: sessions.filter((s) => isSessionLive(s, nowMs)).sort(byStartAsc),
     upcoming: sessions.filter((s) => isUpcoming(s, nowMs)).sort(byStartAsc),
