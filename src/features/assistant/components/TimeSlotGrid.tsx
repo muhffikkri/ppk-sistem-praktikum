@@ -46,7 +46,10 @@ export function TimeSlotGrid({
         </View>
       </View>
 
-      <View accessibilityRole="group" accessibilityLabel="Pilih rentang waktu sesi">
+      <View
+        accessibilityRole="group"
+        accessibilityLabel="Pilih rentang waktu sesi"
+      >
         {ROWS.map((row, index) => (
           <View key={index} style={styles.row}>
             {row.map((hour) => {

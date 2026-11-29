@@ -158,8 +158,7 @@ export function buildLabDashboard({
 
   const rows = labs.map((lab): LabDashboardRow => {
     const labSessions = sessionsByLab.get(lab.id) ?? [];
-    const current =
-      labSessions.find((s) => isSessionLive(s, nowMs)) ?? null;
+    const current = labSessions.find((s) => isSessionLive(s, nowMs)) ?? null;
     const next =
       labSessions.filter((s) => isUpcoming(s, nowMs)).sort(byStartAsc)[0] ??
       null;

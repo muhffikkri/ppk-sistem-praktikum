@@ -39,7 +39,8 @@ export function SessionPreviewSheet({
 }: Props) {
   const now = useMinuteClock();
   const canOpen =
-    session?.status === 'scheduled' && isWithinOpenWindow(session, now.getTime());
+    session?.status === 'scheduled' &&
+    isWithinOpenWindow(session, now.getTime());
 
   return (
     <ConfirmSheet
