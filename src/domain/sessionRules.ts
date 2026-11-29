@@ -74,7 +74,8 @@ export function isWithinOpenWindow(
 
 /**
  * Aturan domain untuk membuka sesi.
- * - Sesi 'scheduled' atau 'closed' bisa dibuka, hanya di jendela jadwalnya.
+ * - Hanya sesi 'scheduled' yang bisa dibuka, di jendela jadwalnya.
+ * - Sesi yang sudah ditutup tidak bisa dibuka lagi.
  * - Mengubah status menjadi 'open' dan mengisi openedAt dengan timestamp ISO.
  */
 export function openSessionRule(
@@ -86,7 +87,7 @@ export function openSessionRule(
     return { ok: false, reason: 'session_not_found' };
   }
 
-  if (session.status !== 'scheduled' && session.status !== 'closed') {
+  if (session.status !== 'scheduled') {
     return { ok: false, reason: 'invalid_status' };
   }
 

@@ -221,8 +221,7 @@ exports.issueAttendanceQr = onCall(
 // secara atomik. Firestore rules tidak bisa melakukan query lintas dokumen.
 const openFailureMessages = {
   session_not_found: 'Sesi tidak ditemukan.',
-  invalid_status:
-    'Hanya sesi terjadwal atau yang baru ditutup yang bisa dibuka.',
+  invalid_status: 'Hanya sesi terjadwal yang bisa dibuka.',
   outside_window:
     'Sesi hanya bisa dibuka mulai 15 menit sebelum jadwal sampai waktu selesai.',
   active_session_conflict:

@@ -43,21 +43,19 @@ test('openSessionRule: hanya di jendela jadwal', () => {
   );
 });
 
-test('openSessionRule: sesi yang salah tutup bisa dibuka ulang di jendela', () => {
-  const closed = openSessionRule(session, '2026-10-21T08:00:00.000Z');
-  assert.equal(closed.ok, true);
-  if (!closed.ok) return;
-  const reopened = openSessionRule(
+test('openSessionRule: sesi yang sudah ditutup tidak bisa dibuka ulang', () => {
+  const result = openSessionRule(
     {
-      ...closed.updatedSession,
+      ...session,
       status: 'closed',
+      openedAt: '2026-10-21T08:00:00.000Z',
       closedAt: '2026-10-21T08:05:00.000Z',
     },
     '2026-10-21T08:06:00.000Z',
   );
-  assert.equal(reopened.ok, true);
-  if (reopened.ok) {
-    assert.equal(reopened.updatedSession.closedAt, null);
+  assert.equal(result.ok, false);
+  if (!result.ok) {
+    assert.equal(result.reason, 'invalid_status');
   }
 });
 
@@ -133,15 +131,15 @@ test('openSessionRule: sesi closed/cancelled tidak dihitung konflik', () => {
   }
 });
 
-test('openSessionRule: buka ulang sesi sendiri tetap diperbolehkan', () => {
+test('openSessionRule: sesi closed milik sendiri tetap ditolak', () => {
   const result = openSessionRule(
     { ...managed, status: 'closed', closedAt: '2026-10-21T08:05:00.000Z' },
     '2026-10-21T08:06:00.000Z',
     contextFor([{ ...openElsewhere, assistantIds: ['asprak-2'] }]),
   );
-  assert.equal(result.ok, true);
-  if (result.ok) {
-    assert.equal(result.updatedSession.closedAt, null);
+  assert.equal(result.ok, false);
+  if (!result.ok) {
+    assert.equal(result.reason, 'invalid_status');
   }
 });
 
