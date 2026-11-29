@@ -1,8 +1,8 @@
 # PPK Mobile
 
-Aplikasi mobile praktikum: jadwal sesi, buka/tutup sesi, presensi, dan rekap kehadiran untuk role Praktikan, Asisten praktikum, dan Admin. Dibangun dengan React Native + Expo SDK 58 (TypeScript) dan Cloud Firestore (Firebase) untuk data real-time dan autentikasi.
+Aplikasi mobile praktikum: jadwal sesi, buka/tutup sesi, presensi, rekap kehadiran, dan dashboard organisasi untuk peran Praktikan, Asisten (Asprak), Aslab, dan Admin. Dibangun dengan React Native + Expo SDK 58 (TypeScript) dan Cloud Firestore (Firebase) untuk data real-time dan autentikasi. Aksi yang menulis data dijalankan worker Node [`ppk-notification-server`](https://github.com/muhffikkri/ppk-notification-server), bukan Cloud Functions.
 
-## Fitur Utama (Sprint 2)
+## Fitur Utama
 
 - **Autentikasi**: Login/Register dengan email & password, serta **Google Authentication** (login sekali klik).
 - **Account Linking**: Satu email mengakses user yang sama dengan role yang sama, terlepas dari metode login (email atau Google).
@@ -10,6 +10,8 @@ Aplikasi mobile praktikum: jadwal sesi, buka/tutup sesi, presensi, dan rekap keh
 - **CRUD Admin/Asisten**: Kelola kelas, peserta, dan sesi praktikum.
 - **Presensi Real-Time**: Praktikan check-in saat sesi `open`, data tersimpan ke Firestore secara real-time.
 - **Pengajuan Izin**: Praktikan ajukan izin dengan klasifikasi AI pendukung; Asisten meninjau dan memberikan keputusan Terima/Tolak.
+- **Dashboard Aslab (Sprint 3)**: ringkasan lab, praktikan, dan asprak per mata kuliah, indikator anomali, jadwal yang dikelompokkan per laboratorium, serta grafik presensi dengan pengelompokan dan drill-down.
+- **Pintasan & penanda notifikasi**: akses izin langsung dari rekap presensi Asprak/Praktikan, dengan titik pada ikon **Periksa Izin**, **Riwayat**, **Izin**, dan **Denda** saat ada yang perlu ditindaklanjuti.
 - **Persisten**: Sesi login dan data tersimpan, tetap tersedia setelah aplikasi ditutup dan dibuka kembali.
 
 ## Menjalankan (Development)
@@ -46,7 +48,10 @@ npm run ios        # atau npx expo run:ios
 | `npm run format`          | Prettier menulis ulang file                     |
 | `npm run format:check`    | Cek format tanpa mengubah file                  |
 | `npm run typecheck`       | `tsc --noEmit`                                  |
+| `npm test`                | Tes domain, aturan, dan kontrak (`node:test` via `tsx`) |
+| `npm run check:ui`        | Cek token UI dan aturan inline style            |
 | `npm run verify:contracts`| Assertion domain dan fixture Sprint 1           |
+| `npm run test:rules`      | Tes aturan Firestore di emulator (butuh Java)   |
 | `npm run seed`            | (opsional) Jalankan seeder dummy data ke Firestore |
 
 ## Struktur Repo
@@ -81,7 +86,7 @@ spec/                   system spec
 
 ## CI
 
-`.github/workflows/ci.yml` menjalankan `npm ci`, typecheck, lint, dan format check pada setiap push ke `main` dan pull request.
+`.github/workflows/ci.yml` menjalankan `npm ci`, typecheck, lint, `check:ui`, dan format check pada setiap push ke `main` dan pull request.
 
 ## Build dan deploy via tag
 
@@ -122,20 +127,32 @@ npx eas-cli update:list --branch preview
 
 Update hanya diterima build yang `runtimeVersion` dan channel-nya cocok. Perubahan native butuh build baru; perubahan JavaScript/asset cukup OTA. Build production tidak otomatis publish OTA production; jalankan `npx eas-cli update --branch production --environment production` bila perlu.
 
-## Firebase: rules, functions, dan Maps (Sprint 3)
+## Firebase, worker, dan Maps
 
-Presensi wajib memindai QR berputar (token HMAC `{sessionId}.{slot 30 detik}.{signature}`) yang dibuat asisten lewat callable `issueAttendanceQr`. `submitQrCheckIn` memverifikasi token, jendela sesi, kepesertaan, izin, dan geofence di server; klien tidak bisa menulis dokumen `attendance` langsung. Rules dan Cloud Functions yang masih dipakai (callable lain dan webhook Midtrans) baru berlaku setelah di-deploy:
+Presensi wajib memindai QR berputar (token HMAC `{sessionId}.{slot 30 detik}.{signature}`) yang dibuat worker lewat `POST /issueAttendanceQr`. `POST /submitQrCheckIn` memverifikasi token, jendela sesi, kepesertaan, izin, dan geofence di server; klien tidak bisa menulis dokumen `attendance` langsung. Perubahan aturan baru berlaku setelah di-deploy:
 
 ```bash
 firebase deploy --only firestore:rules --project project-praktikum-sprint
-firebase deploy --only functions --project project-praktikum-sprint
 ```
 
-Pembukaan sesi dan penutupan otomatis **tidak** memakai Cloud Functions. Aplikasi memanggil `POST /openSession` ke worker Node [`ppk-notification-server`](https://github.com/muhffikkri/ppk-notification-server) dengan Firebase ID token; worker juga menutup sesi `open` setelah `endsAt + 10 menit`. Isi `EXPO_PUBLIC_NOTIFICATION_SERVER_URL` di `.env` dengan base URL worker yang publicly reachable (tanpa `/`). Tanpa env ini, tombol buka sesi mengembalikan kesalahan konfigurasi, bukan `functions/not-found`.
+Folder `functions/` masih berisi callable dan webhook lama, tetapi aplikasi sudah tidak memanggilnya. Semua aksi kini lewat helper `callServerAction<T>(path, body)` di `src/services/sessionServer/serverAction.ts`: satu `POST` ke worker dengan header `Authorization: Bearer <Firebase ID token>` dan body JSON. Respons sukses `{ "ok": true, "data": ... }`; kegagalan `{ "ok": false, "reason": "...", "message": "..." }`.
+
+| Endpoint | Kegunaan |
+| --- | --- |
+| `POST /openSession` | Membuka sesi (jendela mulai 15 menit sebelum `startsAt`) |
+| `POST /issueAttendanceQr`, `POST /submitQrCheckIn` | QR presensi dan check-in |
+| `POST /getLabSessionRoster` | Rekap presensi per sesi |
+| `POST /resolveStudentByEmail` | Cari praktikan untuk penempatan lab |
+| `POST /importLab`, `POST /changeLabAssignment`, `POST /deleteLabSafely` | Kelola lab dan penempatan |
+| `POST /createFineCheckout` | Buat transaksi denda Midtrans |
+| `POST /getAslabAttendanceAnalytics`, `POST /getAslabAttendanceRoster` | Rekap presensi Aslab |
+| `POST /webhooks/midtrans` | Webhook status pembayaran (dipanggil Midtrans) |
+
+Worker menutup sesi `open` otomatis setelah `endsAt + 10 menit`; UI berhenti menyegarkan QR tepat pada `endsAt`. Isi `EXPO_PUBLIC_NOTIFICATION_SERVER_URL` di `.env` dengan base URL worker tanpa slash akhir, mis. `https://ppknotif.labserver.site`. Karena Expo meng-inline variabel `EXPO_PUBLIC_*`, restart Metro dan pasang ulang development build setelah mengubah nilai ini. Tanpa env, aksi server mengembalikan kesalahan konfigurasi, bukan `functions/not-found`.
 
 Sebelum deploy rules, jalankan `npm run test:rules` (butuh Java). Tes ini menyalakan Firestore + Auth emulator lalu mencoba presensi dari dalam radius, di luar radius, dan dengan jarak dipalsukan.
 
-Push notification **tidak lagi memakai FCM SDK atau Cloud Functions**. Seluruh trigger (`session_scheduled`, `session_opened`, `schedule_changed`, `leave_decided`, `fine_issued`, `payment_success`, `payment_failed`), penulisan inbox, antrean `push_delivery`, retry, dan pengecekan receipt dijalankan worker Node.js [`ppk-notification-server`](https://github.com/muhffikkri/ppk-notification-server). Hal yang sama berlaku untuk `openSession` dan auto-close sesi. Token akses Expo dibaca dari environment worker (`EXPO_PUSH_ACCESS_TOKEN`); Functions tidak lagi memakai secret push. QR presensi membutuhkan secret `ATTENDANCE_QR_SECRET`; generate nilai acak dan simpan dengan `firebase functions:secrets:set ATTENDANCE_QR_SECRET` sebelum deploy functions. Nilai secret tidak boleh disimpan di repo.
+Push notification **tidak lagi memakai FCM SDK atau Cloud Functions**. Seluruh trigger (`session_scheduled`, `session_opened`, `schedule_changed`, `leave_decided`, `fine_issued`, `payment_success`, `payment_failed`), penulisan inbox, antrean `push_delivery`, retry, dan pengecekan receipt dijalankan worker Node.js [`ppk-notification-server`](https://github.com/muhffikkri/ppk-notification-server), begitu juga `openSession`, auto-close sesi, dan aksi pada tabel di atas. Worker membaca `EXPO_PUSH_ACCESS_TOKEN`, `ATTENDANCE_QR_SECRET`, dan `MIDTRANS_SERVER_KEY` dari `.env`-nya sendiri; jangan memakai `firebase functions:secrets:set` untuk secret-secret ini. Endpoint baru aktif hanya setelah worker di-deploy/di-restart. Nilai secret tidak boleh disimpan di repo.
 
 ### Inbox notifikasi
 
@@ -150,7 +167,9 @@ Setiap push juga disimpan ke `users/{uid}/notifications/{id}` dan tampil di laya
 | Denda diterbitkan (`fine_issued`) | Pemilik denda | Detail denda |
 | Pembayaran berhasil/gagal (`payment_success`, `payment_failed`) | Pemilik denda | Detail denda |
 
-Worker memakai `src/pushEvents.js` di reponya sendiri sebagai satu-satunya sumber pembentuk event, inbox, dan pesan. Aturan buka/tutup sesi ada di `src/sessionActions.js` pada repo yang sama. Cloud Functions hanya menyediakan callable lain yang masih dipanggil klien dan webhook Midtrans. Antrean `push_delivery` memakai ID deterministik, diproses ulang untuk retry dan receipt; TTL `expireAt` diset 7 hari setelah kejadian. Detail penyiapan ada di README repo worker.
+Worker memakai `src/pushEvents.js` di reponya sendiri sebagai satu-satunya sumber pembentuk event, inbox, dan pesan. Aturan buka/tutup sesi ada di `src/sessionActions.js`, aksi aplikasi di `src/backendActions.js`, dan rekap Aslab di `src/aslabAnalyticsRules.js` pada repo yang sama. Antrean `push_delivery` memakai ID deterministik, diproses ulang untuk retry dan receipt; TTL `expireAt` diset 7 hari setelah kejadian.
+
+Aplikasi memakai satu `NotificationInboxProvider` untuk badge lonceng sekaligus titik pada pintasan beranda. Titik **Periksa Izin** Asprak berasal dari pengajuan berstatus `pending` (`LeaveProvider`); titik **Riwayat**, **Izin**, dan **Denda** praktikan berasal dari notifikasi belum dibaca sesuai jenisnya, sehingga tidak ada listener Firestore tambahan. Detail penyiapan ada di README repo worker.
 
 Sesi yang dibuat sebelum ada pilihan lab belum punya `labId`, sehingga praktikan tidak bisa presensi. Buka sesi tersebut di aplikasi asisten, pilih lab, lalu simpan. Seeder sudah membuat data `labs` dan mengisi `labId` di setiap sesi; ubah koordinat lab lewat aplikasi asisten bila ingin mencoba presensi dari lokasi lain.
 
