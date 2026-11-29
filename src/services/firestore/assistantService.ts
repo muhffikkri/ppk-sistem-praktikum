@@ -17,6 +17,7 @@ import { auth, db, functions } from '../firebase';
 import { groupBySession } from './batching';
 import { callableFailureReason } from './callableFailure';
 import { normalizeAttendanceRecord } from './normalize';
+import { logServiceError, logServiceEvent, summarizeIds } from './serviceLog';
 import { validateSessionTimeBlock } from '../../domain/sessionTimeRules';
 import {
   releasableAfterClose,
@@ -64,7 +65,9 @@ async function loadLabSessionRoster(labId: string, classId: string) {
 
 type AsyncFailure = { ok: false; reason: string; message: string };
 
-function toFailure(e: unknown): AsyncFailure {
+function toFailure(e: unknown, operation: string): AsyncFailure {
+  logServiceError({ service: 'assistantService', operation, error: e });
+
   const code =
     typeof e === 'object' && e !== null && 'code' in e
       ? String((e as { code?: unknown }).code)
@@ -123,7 +126,7 @@ export async function createClass(
     });
     return { ok: true, data: docRef.id };
   } catch (e) {
-    return toFailure(e);
+    return toFailure(e, 'createClass');
   }
 }
 
@@ -141,7 +144,7 @@ export async function updateClass(
     });
     return { ok: true };
   } catch (e) {
-    return toFailure(e);
+    return toFailure(e, 'updateClass');
   }
 }
 
@@ -168,7 +171,7 @@ export async function deleteClass(classId: string): Promise<AsyncActionResult> {
     await batch.commit();
     return { ok: true };
   } catch (e) {
-    return toFailure(e);
+    return toFailure(e, 'deleteClass');
   }
 }
 
@@ -247,7 +250,7 @@ export async function addParticipantByEmail(
 
     return { ok: true };
   } catch (e) {
-    return toFailure(e);
+    return toFailure(e, 'addParticipantByEmail');
   }
 }
 
@@ -299,7 +302,7 @@ export async function removeParticipant(
 
     return { ok: true };
   } catch (e) {
-    return toFailure(e);
+    return toFailure(e, 'removeParticipant');
   }
 }
 
@@ -431,7 +434,7 @@ export async function createSession(
 
     return { ok: true, data: sessionRef.id };
   } catch (e) {
-    return toFailure(e);
+    return toFailure(e, 'createSession');
   }
 }
 
@@ -526,7 +529,7 @@ export async function updateSession(
     });
     return (await commitWithSlots(batch, newSlots, sessionId)) ?? { ok: true };
   } catch (e) {
-    return toFailure(e);
+    return toFailure(e, 'updateSession');
   }
 }
 
@@ -565,7 +568,7 @@ export async function cancelSession(
     await batch.commit();
     return { ok: true };
   } catch (e) {
-    return toFailure(e);
+    return toFailure(e, 'cancelSession');
   }
 }
 
@@ -591,7 +594,7 @@ export async function openSession(
             : 'Sesi tidak dapat dibuka.',
       };
     }
-    return toFailure(e);
+    return toFailure(e, 'openSession');
   }
 }
 
@@ -630,7 +633,7 @@ export async function closeSession(
     await releaseSlotsAfterClose(sessionId, snap.data());
     return { ok: true };
   } catch (e) {
-    return toFailure(e);
+    return toFailure(e, 'closeSession');
   }
 }
 
@@ -643,6 +646,11 @@ export function subscribeClasses(
   onClasses: (classes: PracticalClass[]) => void,
   onError: (msg: string) => void,
 ) {
+  logServiceEvent({
+    service: 'assistantService',
+    operation: 'subscribeClasses',
+    uid,
+  });
   const q = query(
     classesCol,
     where('assistantIds', 'array-contains', uid),
@@ -657,6 +665,12 @@ export function subscribeClasses(
       onClasses(classes);
     },
     (err: any) => {
+      logServiceError({
+        service: 'assistantService',
+        operation: 'subscribeClasses',
+        uid,
+        error: err,
+      });
       onError(err.message || 'Gagal memuat kelas');
     },
   );
@@ -667,6 +681,11 @@ export function subscribeSessions(
   onSessions: (sessions: Session[]) => void,
   onError: (msg: string) => void,
 ) {
+  logServiceEvent({
+    service: 'assistantService',
+    operation: 'subscribeSessions',
+    uid,
+  });
   const q = query(
     sessionsCol,
     where('assistantIds', 'array-contains', uid),
@@ -681,6 +700,12 @@ export function subscribeSessions(
       onSessions(sessions);
     },
     (err: any) => {
+      logServiceError({
+        service: 'assistantService',
+        operation: 'subscribeSessions',
+        uid,
+        error: err,
+      });
       onError(err.message || 'Gagal memuat sesi');
     },
   );
@@ -691,6 +716,11 @@ export function subscribeAttendanceForSession(
   onData: (records: AttendanceRecord[]) => void,
   onError: (msg: string) => void,
 ) {
+  logServiceEvent({
+    service: 'assistantService',
+    operation: 'subscribeAttendanceForSession',
+    scope: sessionId,
+  });
   // Query single-field (sessionId) lalu urutkan di klien agar tidak gagal saat
   // composite index (sessionId, checkedInAt) belum di-deploy di Firestore.
   const q = query(attendanceCol, where('sessionId', '==', sessionId));
@@ -705,12 +735,18 @@ export function subscribeAttendanceForSession(
       onData(records);
     },
     (err: any) => {
+      logServiceError({
+        service: 'assistantService',
+        operation: 'subscribeAttendanceForSession',
+        scope: sessionId,
+        error: err,
+      });
       onError(err.message || 'Gagal memuat kehadiran');
     },
   );
 }
 /**
- * Attendance for up to 30 sessions through one listener (`in` filter cap).
+ * Attendance for one rules-safe chunk of sessions through one listener.
  * Records are sorted by check-in time on the client, so the query needs no
  * extra composite index. Every requested session gets an entry.
  */
@@ -719,6 +755,12 @@ export function subscribeAttendanceForSessionChunk(
   onData: (bySession: Record<string, AttendanceRecord[]>) => void,
   onError: (msg: string) => void,
 ) {
+  const scope = summarizeIds(sessionIds);
+  logServiceEvent({
+    service: 'assistantService',
+    operation: 'subscribeAttendanceForSessionChunk',
+    scope,
+  });
   const q = query(attendanceCol, where('sessionId', 'in', sessionIds));
   return onSnapshot(
     q,
@@ -731,6 +773,12 @@ export function subscribeAttendanceForSessionChunk(
       onData(groupBySession(sessionIds, records));
     },
     (err) => {
+      logServiceError({
+        service: 'assistantService',
+        operation: 'subscribeAttendanceForSessionChunk',
+        scope,
+        error: err,
+      });
       onError(err.message || 'Gagal memuat kehadiran');
     },
   );

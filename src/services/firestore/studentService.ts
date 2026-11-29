@@ -22,6 +22,7 @@ import {
 import { db } from '../firebase';
 import { issueFineIfLate } from './fineService';
 import { normalizeAttendanceRecord } from './normalize';
+import { logServiceError } from './serviceLog';
 export type {
   AsyncActionResult,
   AttendanceRecord,
@@ -50,6 +51,12 @@ export function subscribeStudentClasses(
       onData(classes);
     },
     (err) => {
+      logServiceError({
+        service: 'studentService',
+        operation: 'subscribeStudentClasses',
+        uid,
+        error: err,
+      });
       onError(err.message || 'Gagal memuat kelas.');
     },
   );
@@ -75,6 +82,12 @@ export function subscribeStudentSessions(
       onData(sessions);
     },
     (err) => {
+      logServiceError({
+        service: 'studentService',
+        operation: 'subscribeStudentSessions',
+        uid,
+        error: err,
+      });
       onError(err.message || 'Gagal memuat jadwal.');
     },
   );
@@ -104,6 +117,12 @@ export function subscribeStudentAttendance(
       onData(records);
     },
     (err) => {
+      logServiceError({
+        service: 'studentService',
+        operation: 'subscribeStudentAttendance',
+        uid,
+        error: err,
+      });
       onError(err.message || 'Gagal memuat riwayat presensi.');
     },
   );
@@ -156,6 +175,13 @@ export async function checkInStudent(input: {
     void issueFineIfLate(db, { session, attendance: payload });
     return { ok: true };
   } catch (e) {
+    logServiceError({
+      service: 'studentService',
+      operation: 'checkInStudent',
+      scope: attendanceId,
+      uid: student.uid,
+      error: e,
+    });
     if (errorCode(e) === 'permission-denied') {
       try {
         const snap = await getDoc(attendanceRef);

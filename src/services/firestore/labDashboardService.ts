@@ -23,13 +23,20 @@ import { db } from '../firebase';
 import { chunkIds } from './batching';
 import { normalizeFine } from './fineSubscriptionService';
 import { normalizeLab } from './labService';
+import { logServiceError, logServiceEvent, summarizeIds } from './serviceLog';
 
 type Listener<T> = {
   onData: (items: T[]) => void;
   onError: (message: string) => void;
 };
 
-function errorMessage(e: unknown, fallback: string): string {
+function errorMessage(
+  e: unknown,
+  fallback: string,
+  context: { service: string; operation: string; scope: string },
+): string {
+  logServiceError({ ...context, error: e });
+
   const code =
     typeof e === 'object' && e !== null && 'code' in e
       ? String((e as { code?: unknown }).code)
@@ -48,6 +55,7 @@ function errorMessage(e: unknown, fallback: string): string {
  */
 function subscribeInChunks<T>(
   ids: readonly string[],
+  operation: string,
   buildQuery: (chunk: string[]) => Query<DocumentData>,
   toItem: (doc: QueryDocumentSnapshot<DocumentData>) => T,
   { onData, onError }: Listener<T>,
@@ -55,6 +63,11 @@ function subscribeInChunks<T>(
 ): Unsubscribe {
   const chunks = chunkIds(ids);
   if (chunks.length === 0) {
+    logServiceEvent({
+      service: 'labDashboardService',
+      operation,
+      scope: '-',
+    });
     onData([]);
     return () => {};
   }
@@ -72,7 +85,14 @@ function subscribeInChunks<T>(
         results[index] = snap.docs.map(toItem);
         emit();
       },
-      (e) => onError(errorMessage(e, fallbackError)),
+      (e) =>
+        onError(
+          errorMessage(e, fallbackError, {
+            service: 'labDashboardService',
+            operation,
+            scope: summarizeIds(chunk),
+          }),
+        ),
     ),
   );
   return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
@@ -90,6 +110,7 @@ export function subscribeLabsForCourses(
 ): Unsubscribe {
   return subscribeInChunks(
     courseIds,
+    'subscribeLabsForCourses',
     (chunk) => query(collection(db, 'labs'), where('courseId', 'in', chunk)),
     (d) => normalizeLab(d.id, d.data()),
     listener,
@@ -103,6 +124,7 @@ export function subscribeClassesForCourses(
 ): Unsubscribe {
   return subscribeInChunks(
     courseIds,
+    'subscribeClassesForCourses',
     (chunk) =>
       query(collection(db, 'classes'), where('courseCode', 'in', chunk)),
     toClass,
@@ -120,6 +142,7 @@ export function subscribeSessionsForCourses(
 ): Unsubscribe {
   return subscribeInChunks(
     courseIds,
+    'subscribeSessionsForCourses',
     (chunk) =>
       query(
         collection(db, 'sessions'),
@@ -141,6 +164,7 @@ export function subscribeFinesForLabs(
 ): Unsubscribe {
   return subscribeInChunks(
     labIds,
+    'subscribeFinesForLabs',
     (chunk) => query(collection(db, 'fines'), where('labId', 'in', chunk)),
     (d) => normalizeFine(d.id, d.data()),
     listener,

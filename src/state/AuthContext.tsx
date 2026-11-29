@@ -34,6 +34,7 @@ import type {
   UserRole,
 } from '../domain/types';
 import { hasAssistantInvite } from '../services/firestore/assistantInviteService';
+import { logServiceError } from '../services/firestore/serviceLog';
 import { auth, db, isFirebaseConfigured } from '../services/firebase';
 import {
   disablePushBeforeLogout,
@@ -132,9 +133,11 @@ function mapFirebaseAuthError(err: unknown): {
         message: 'Konfigurasi Firebase tidak valid. Periksa isi file .env.',
       };
     default:
-      if (__DEV__) {
-        console.warn('[Auth] unmapped error:', code || err);
-      }
+      logServiceError({
+        service: 'AuthContext',
+        operation: 'mapFirebaseAuthError',
+        error: err,
+      });
       return {
         reason: 'unknown_error',
         message: 'Terjadi kesalahan pada layanan autentikasi. Coba lagi.',
@@ -273,6 +276,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setAuthStatus('authenticated');
         },
         (snapshotError) => {
+          logServiceError({
+            service: 'AuthContext',
+            operation: 'profileSnapshot',
+            uid: firebaseUser.uid,
+            error: snapshotError,
+          });
           const mapped = mapFirebaseAuthError(snapshotError);
           setError(mapped.message);
           setUser(null);

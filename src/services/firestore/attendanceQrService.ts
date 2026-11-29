@@ -7,6 +7,7 @@ import { httpsCallable } from 'firebase/functions';
 import type { DeviceFix } from '../../domain/geoTypes';
 import type { AsyncActionResult } from '../../domain/types';
 import { functions } from '../firebase';
+import { logServiceError } from './serviceLog';
 
 export type AttendanceQr = {
   token: string;
@@ -34,9 +35,18 @@ type CallableFailure = {
 
 function failure(
   error: unknown,
+  operation: string,
+  scope: string,
   fallbackReason: string,
   fallbackMessage: string,
 ): Extract<AsyncActionResult, { ok: false }> {
+  logServiceError({
+    service: 'attendanceQrService',
+    operation,
+    scope,
+    error,
+  });
+
   const callable = error as CallableFailure;
   const code = String(callable.code ?? '')
     .split('/')
@@ -69,6 +79,8 @@ export async function requestAttendanceQr(
   } catch (error) {
     return failure(
       error,
+      'requestAttendanceQr',
+      sessionId,
       'qr_unavailable',
       'Kode presensi belum bisa diambil. Coba lagi.',
     );
@@ -93,6 +105,8 @@ export async function checkInWithQr(
   } catch (error) {
     return failure(
       error,
+      'checkInWithQr',
+      input.sessionId,
       'qr_check_in_failed',
       'Presensi QR gagal. Coba lagi.',
     );

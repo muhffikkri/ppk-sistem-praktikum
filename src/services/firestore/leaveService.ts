@@ -19,8 +19,9 @@ import type {
   UserProfile,
 } from '../../domain/types';
 import { classifyLeaveReason } from '../../../ai/leaveClassifier';
-import { chunkIds } from './batching';
+import { chunkIds, MAX_RULE_ACCESS_IN_VALUES } from './batching';
 import { waiveFineIfPresent } from './fineService';
+import { logServiceError, summarizeIds } from './serviceLog';
 
 export class LeaveError extends Error {
   constructor(
@@ -47,13 +48,18 @@ export function validateReason(reason: string) {
     throw new LeaveError('validation_error', 'Alasan izin minimal 5 karakter.');
   return reason.trim();
 }
-export function leaveFailure(error: unknown): {
+export function leaveFailure(
+  error: unknown,
+  operation = 'leaveAction',
+): {
   ok: false;
   reason: ActionFailureReason;
   message: string;
 } {
   if (error instanceof LeaveError)
     return { ok: false, reason: error.reason, message: error.message };
+
+  logServiceError({ service: 'leaveService', operation, error });
   const code = (error as { code?: string } | null)?.code;
   if (code === 'permission-denied')
     return {
@@ -89,7 +95,15 @@ export function createLeaveService(db: Firestore) {
               (item) => ({ ...item.data(), id: item.id }) as Session,
             ),
           ),
-        onError,
+        (error) => {
+          logServiceError({
+            service: 'leaveService',
+            operation: 'subscribeStudentSessions',
+            uid: user.uid,
+            error,
+          });
+          onError(error);
+        },
       );
     },
     subscribeStudent(
@@ -110,14 +124,22 @@ export function createLeaveService(db: Firestore) {
               (item) => ({ ...item.data(), id: item.id }) as LeaveRequest,
             ),
           ),
-        onError,
+        (error) => {
+          logServiceError({
+            service: 'leaveService',
+            operation: 'subscribeStudent',
+            uid: user.uid,
+            error,
+          });
+          onError(error);
+        },
       );
     },
     /**
      * Leave requests for the assistant's managed sessions only; never
      * download all students' requests. Session ids come from the caller
      * (AssistantSessionsContext already listens to them), and requests are
-     * fetched with one listener per chunk of up to 30 sessions.
+     * fetched with one listener per rules-safe chunk of sessions.
      */
     subscribeAssistant(
       user: UserProfile,
@@ -126,7 +148,8 @@ export function createLeaveService(db: Firestore) {
       onError: (error: unknown) => void,
     ) {
       requireRole(user, 'assistant');
-      const chunks = chunkIds(sessionIds);
+      const chunks = chunkIds(sessionIds, MAX_RULE_ACCESS_IN_VALUES);
+      const scope = summarizeIds(sessionIds);
       if (chunks.length === 0) {
         onData([]);
         return () => {};
@@ -153,7 +176,16 @@ export function createLeaveService(db: Firestore) {
             );
             emit();
           },
-          onError,
+          (error) => {
+            logServiceError({
+              service: 'leaveService',
+              operation: 'subscribeAssistant',
+              scope,
+              uid: user.uid,
+              error,
+            });
+            onError(error);
+          },
         ),
       );
       return () => stops.forEach((stop) => stop());

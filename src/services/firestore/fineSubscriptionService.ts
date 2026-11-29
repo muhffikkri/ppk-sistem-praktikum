@@ -10,6 +10,7 @@ import {
 import type { Fine, FineStatus } from '../../domain/types';
 import { db } from '../firebase';
 import { asIso, asNullableString, asOptionalString } from './normalize';
+import { logServiceError } from './serviceLog';
 
 export function normalizeFine(id: string, data: Record<string, unknown>): Fine {
   const status = data.status;
@@ -59,7 +60,15 @@ export function subscribeStudentFines(
   return onSnapshot(
     q,
     (snap) => onData(snap.docs.map((d) => normalizeFine(d.id, d.data()))),
-    () => onError('Gagal memuat tagihan. Periksa koneksi lalu coba lagi.'),
+    (error) => {
+      logServiceError({
+        service: 'fineSubscriptionService',
+        operation: 'subscribeStudentFines',
+        uid,
+        error,
+      });
+      onError('Gagal memuat tagihan. Periksa koneksi lalu coba lagi.');
+    },
   );
 }
 
@@ -73,6 +82,14 @@ export function subscribeFine(
     doc(db, 'fines', fineId),
     (snap) =>
       onData(snap.exists() ? normalizeFine(snap.id, snap.data()) : null),
-    () => onError('Gagal memuat detail tagihan.'),
+    (error) => {
+      logServiceError({
+        service: 'fineSubscriptionService',
+        operation: 'subscribeFine',
+        scope: fineId,
+        error,
+      });
+      onError('Gagal memuat detail tagihan.');
+    },
   );
 }

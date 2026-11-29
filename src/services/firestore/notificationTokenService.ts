@@ -8,6 +8,7 @@ import {
 } from 'firebase/firestore';
 import { Platform } from 'react-native';
 import { auth, db } from '../firebase';
+import { logServiceError } from './serviceLog';
 
 const storageKey = 'practicum.push.installation';
 const registrationKey = (uid: string) => `${storageKey}.${uid}`;
@@ -79,6 +80,12 @@ export function saveNotificationToken(uid: string, token: string) {
         }),
       );
     } catch (error) {
+      logServiceError({
+        service: 'notificationTokenService',
+        operation: 'saveNotificationToken',
+        uid,
+        error,
+      });
       if (
         !wasRegistered &&
         error instanceof Error &&
@@ -111,6 +118,12 @@ export async function disablePushBeforeLogout(uid: string) {
   try {
     await removeNotificationToken(uid);
   } catch (error) {
+    logServiceError({
+      service: 'notificationTokenService',
+      operation: 'disablePushBeforeLogout',
+      uid,
+      error,
+    });
     resumePushRegistration(uid);
     throw error;
   }

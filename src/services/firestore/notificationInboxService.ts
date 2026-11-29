@@ -18,6 +18,7 @@ import {
   type InboxNotification,
 } from '../../domain/notificationTypes';
 import { db } from '../firebase';
+import { logServiceError } from './serviceLog';
 
 const INBOX_LIMIT = 50;
 
@@ -43,7 +44,15 @@ export function subscribeInbox(
       });
       onData(items);
     },
-    () => onError('Gagal memuat notifikasi. Periksa koneksi lalu coba lagi.'),
+    (error) => {
+      logServiceError({
+        service: 'notificationInboxService',
+        operation: 'subscribeInbox',
+        uid,
+        error,
+      });
+      onError('Gagal memuat notifikasi. Periksa koneksi lalu coba lagi.');
+    },
   );
 }
 

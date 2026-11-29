@@ -13,6 +13,7 @@ import type {
   PaymentTransactionStatus,
 } from '../../domain/types';
 import { db, functions } from '../firebase';
+import { logServiceError } from './serviceLog';
 import { asIso, asNullableString, asOptionalString } from './normalize';
 
 function normalizePayment(
@@ -58,7 +59,15 @@ export function subscribeStudentPayments(
   return onSnapshot(
     q,
     (snap) => onData(snap.docs.map((d) => normalizePayment(d.id, d.data()))),
-    () => onError('Gagal memuat riwayat pembayaran.'),
+    (error) => {
+      logServiceError({
+        service: 'paymentService',
+        operation: 'subscribeStudentPayments',
+        uid,
+        error,
+      });
+      onError('Gagal memuat riwayat pembayaran.');
+    },
   );
 }
 
@@ -83,6 +92,12 @@ export async function createFineCheckout(
       message: 'Respons checkout tidak valid.',
     };
   } catch (e: any) {
+    logServiceError({
+      service: 'paymentService',
+      operation: 'createFineCheckout',
+      scope: fineId,
+      error: e,
+    });
     const message =
       typeof e?.message === 'string' && e.message
         ? e.message
