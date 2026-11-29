@@ -30,7 +30,10 @@ import {
   type IconName,
   type QuickAction,
 } from '../../shared/ui';
-import { formatWeekdayDayMonth } from '../../shared/format/date';
+import {
+  formatSessionDate,
+  formatWeekdayDayMonth,
+} from '../../shared/format/date';
 import { useTransientFeedback } from '../../shared/navigation/useTransientFeedback';
 import { useMinuteClock } from '../../shared/time/useMinuteClock';
 import { useAssistantSessionsViewModel, useAuth } from '../../state';
@@ -332,8 +335,8 @@ export function AssistantHome({ navigation }: { navigation: Nav }) {
                 />
                 <HeroHighlight
                   icon="time-outline"
-                  label="Jam"
-                  value={formatTimeRange(active.startsAt, active.endsAt)}
+                  label="Waktu"
+                  value={`${formatSessionDate(active.startsAt)} · ${formatTimeRange(active.startsAt, active.endsAt)}`}
                 />
                 <HeroHighlight
                   icon="location-outline"
