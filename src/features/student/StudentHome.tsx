@@ -5,6 +5,7 @@ import { StyleSheet, View } from 'react-native';
 
 import type { RootStackParamList } from '../../app/navigation';
 import { openDockTab } from '../../app/openDockTab';
+import { hasUnreadNotification } from '../../domain/notificationTypes';
 import { colors, radius, shadow, spacing } from '../../theme/tokens';
 import {
   Avatar,
@@ -16,6 +17,7 @@ import {
   ErrorState,
   IconButton,
   ListRow,
+  NotificationDot,
   Screen,
   SectionHeader,
   SkeletonList,
@@ -25,7 +27,11 @@ import {
   type BadgeTone,
   type IconName,
 } from '../../shared/ui';
-import { useAuth, useStudentAttendanceViewModel } from '../../state';
+import {
+  useAuth,
+  useNotificationInbox,
+  useStudentAttendanceViewModel,
+} from '../../state';
 import { formatClock, formatSessionDate, formatTimeRange } from './formatters';
 import { RootTopBar } from '../shell/RootTopBar';
 
@@ -54,6 +60,18 @@ const QUICK_TONE: Record<QuickTone, { bg: string; fg: string }> = {
   pink: { bg: colors.pink, fg: colors.pinkInk },
   blue: { bg: colors.blueSoft, fg: colors.blue },
 };
+
+const LEAVE_DOT_TYPES = ['leave_decided'] as const;
+const ATTENDANCE_DOT_TYPES = [
+  'session_scheduled',
+  'session_opened',
+  'schedule_changed',
+] as const;
+const FINE_DOT_TYPES = [
+  'fine_issued',
+  'payment_success',
+  'payment_failed',
+] as const;
 
 function isSameDay(a: string, b: Date) {
   const d = new Date(a);
@@ -147,22 +165,25 @@ function QuickAction({
   icon,
   label,
   tone,
+  dot,
   onPress,
 }: {
   icon: IconName;
   label: string;
   tone: QuickTone;
+  dot?: boolean;
   onPress: () => void;
 }) {
   const t = QUICK_TONE[tone];
   return (
     <Card
       onPress={onPress}
-      accessibilityLabel={label}
+      accessibilityLabel={dot ? `${label}, ada notifikasi belum dibaca` : label}
       style={styles.quickAction}
     >
       <View style={[styles.quickIcon, { backgroundColor: t.bg }]}>
         <Ionicons name={icon} size={20} color={t.fg} />
+        {dot ? <NotificationDot /> : null}
       </View>
       <Text variant="captionStrong" numberOfLines={1} style={styles.quickLabel}>
         {label}
@@ -182,6 +203,13 @@ export function StudentHome({ navigation }: { navigation: Nav }) {
     reportError,
     retry,
   } = useStudentAttendanceViewModel();
+  const { notifications } = useNotificationInbox();
+  const hasUnreadLeave = hasUnreadNotification(notifications, LEAVE_DOT_TYPES);
+  const hasUnreadAttendance = hasUnreadNotification(
+    notifications,
+    ATTENDANCE_DOT_TYPES,
+  );
+  const hasUnreadFine = hasUnreadNotification(notifications, FINE_DOT_TYPES);
 
   const topBar = <RootTopBar />;
 
@@ -319,18 +347,21 @@ export function StudentHome({ navigation }: { navigation: Nav }) {
               icon="checkmark-done-outline"
               label="Riwayat"
               tone="lime"
+              dot={hasUnreadAttendance}
               onPress={() => openDockTab(navigation, 'Attendance')}
             />
             <QuickAction
               icon="document-text-outline"
               label="Izin"
               tone="pink"
+              dot={hasUnreadLeave}
               onPress={() => navigation.navigate('StudentLeaveList')}
             />
             <QuickAction
               icon="cash-outline"
               label="Denda"
               tone="blue"
+              dot={hasUnreadFine}
               onPress={() => navigation.navigate('StudentFineList')}
             />
           </View>
@@ -637,6 +668,7 @@ const styles = StyleSheet.create({
     minHeight: 88,
   },
   quickIcon: {
+    position: 'relative',
     width: 40,
     height: 40,
     borderRadius: radius.full,

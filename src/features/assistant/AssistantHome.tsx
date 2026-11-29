@@ -264,6 +264,7 @@ export function AssistantHome({ navigation }: { navigation: Nav }) {
       icon: 'clipboard-outline',
       label: 'Periksa Izin',
       tone: 'pink',
+      dot: pending.length > 0,
       onPress: () => navigation.navigate('AssistantLeaveReviewList'),
     },
     {

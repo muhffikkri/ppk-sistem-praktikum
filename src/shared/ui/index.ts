@@ -24,6 +24,7 @@ export { IconButton, type IconButtonProps, type IconName } from './IconButton';
 export { InfoRow, type InfoRowProps } from './InfoRow';
 export { ListRow, type ListRowProps } from './ListRow';
 export { LoadingState, type LoadingStateProps } from './LoadingState';
+export { NotificationDot } from './NotificationDot';
 export {
   QuickActionGrid,
   type QuickAction,
