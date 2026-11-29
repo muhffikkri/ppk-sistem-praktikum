@@ -33,6 +33,7 @@ export type AslabDashboardViewModel = {
   summary: LabDashboardSummary;
   courseIds: string[];
   labs: Lab[];
+  classes: PracticalClass[];
   /** Sesi gabungan dari jendela berjalan dan periode terpilih (tanpa duplikat). */
   sessions: Session[];
   now: Date;
@@ -172,6 +173,7 @@ export function useAslabDashboard(
     summary,
     courseIds,
     labs: labList,
+    classes: classList,
     sessions,
     now,
     retry,

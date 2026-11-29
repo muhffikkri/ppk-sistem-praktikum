@@ -21,6 +21,7 @@ import { AssistantAttendanceRosterScreen } from '../features/assistant/Assistant
 import { AssistantScheduleScreen } from '../features/assistant/AssistantScheduleScreen';
 import { AssistantSessionDetailScreen } from '../features/assistant/AssistantSessionDetailScreen';
 import { AslabAttendanceScreen } from '../features/dashboard/AslabAttendanceScreen';
+import { AslabScheduleScreen } from '../features/dashboard/AslabScheduleScreen';
 import { AssistantSessionQrScreen } from '../features/assistant/AssistantSessionQrScreen';
 import { StudentAttendanceHistoryScreen } from '../features/student/StudentAttendanceHistoryScreen';
 import { StudentScheduleScreen } from '../features/student/StudentScheduleScreen';
@@ -102,6 +103,9 @@ const DockPage = memo(function DockPage({
   const route = DOCK_PAGE_ROUTES[tab] as any;
   if (tab === 'Home') return <HomeScreen navigation={nav} route={route} />;
   if (tab === 'Schedule') {
+    if (isAslab) {
+      return <AslabScheduleScreen navigation={nav} route={route} />;
+    }
     return role === 'asisten' ? (
       <AssistantScheduleScreen navigation={nav} route={route} />
     ) : (
