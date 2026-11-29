@@ -45,6 +45,8 @@ const failureMessages: Record<string, string> = {
   active_session_conflict:
     'Asprak sudah memiliki sesi terbuka. Tutup sesi tersebut sebelum membuka sesi ini.',
   forbidden: 'Kamu bukan asisten pada sesi ini.',
+  unauthenticated: 'Sesi login berakhir. Silakan login ulang.',
+  server_not_configured: 'Server sesi belum dikonfigurasi.',
   already_checked_in: 'Aksi tidak tersedia untuk sesi ini.',
 };
 
