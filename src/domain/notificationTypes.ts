@@ -97,6 +97,17 @@ export function countUnread(notifications: InboxNotification[]): number {
   return notifications.filter((n) => n.readAt === null).length;
 }
 
+/** Benar bila ada notifikasi belum dibaca dari salah satu jenis yang diminta. */
+export function hasUnreadNotification(
+  notifications: InboxNotification[],
+  types: readonly NotificationType[],
+): boolean {
+  return notifications.some(
+    (notification) =>
+      notification.readAt === null && types.includes(notification.type),
+  );
+}
+
 /** Label badge: 1–9 apa adanya, lebih dari itu "9+". */
 export function unreadBadgeLabel(count: number): string | null {
   if (count <= 0) return null;
