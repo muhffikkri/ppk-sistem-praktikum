@@ -10,6 +10,7 @@ import {
   Button,
   Card,
   CardContent,
+  Header,
   InfoRow,
   LoadingState,
   Screen,
@@ -97,6 +98,10 @@ function LeaveRequestForm({ route, navigation }: FormProps) {
   return (
     <Screen>
       <BackButton onPress={() => navigation.goBack()} />
+      <Header
+        title={session?.courseName ?? 'Ajukan izin'}
+        description={session?.groupName}
+      />
       {loading ? <LoadingState label="Memuat sesi…" /> : null}
       {error || vm.error ? (
         <>
