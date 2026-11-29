@@ -3,6 +3,7 @@ import { useState } from 'react';
 
 import type { RootStackParamList } from '../../app/navigation';
 import {
+  Button,
   EmptyState,
   ErrorState,
   Header,
@@ -12,6 +13,7 @@ import {
   SkeletonList,
   SectionHeader,
   SegmentedControl,
+  Stack,
   type SegmentedOption,
 } from '../../shared/ui';
 import { SessionAttendancePreviewCard } from '../attendance/SessionAttendancePreviewCard';
@@ -115,26 +117,34 @@ export function AssistantAllAttendanceScreen({ navigation }: Props) {
               />
             }
           />
-          <AttendanceSummary
-            metrics={[
-              {
-                key: 'sessions',
-                label: 'Total sesi',
-                value: sessions.length,
-                caption: 'Sesi praktikum yang diampu',
-              },
-              {
-                key: 'records',
-                label: 'Persentase',
-                value:
-                  sessions.length > 0
-                    ? `${Math.round((groups.length / sessions.length) * 100)}%`
-                    : '-',
-                caption: 'Sesi dengan catatan presensi',
-                captionTone: 'violet',
-              },
-            ]}
-          />
+          <Stack gap="sm">
+            <AttendanceSummary
+              metrics={[
+                {
+                  key: 'sessions',
+                  label: 'Total sesi',
+                  value: sessions.length,
+                  caption: 'Sesi praktikum yang diampu',
+                },
+                {
+                  key: 'records',
+                  label: 'Persentase',
+                  value:
+                    sessions.length > 0
+                      ? `${Math.round((groups.length / sessions.length) * 100)}%`
+                      : '-',
+                  caption: 'Sesi dengan catatan presensi',
+                  captionTone: 'violet',
+                },
+              ]}
+            />
+            <Button
+              label="Periksa Izin"
+              variant="soft"
+              icon="mail-outline"
+              onPress={() => navigation.navigate('AssistantLeaveReviewList')}
+            />
+          </Stack>
           <SegmentedControl
             options={options}
             value={filter}
