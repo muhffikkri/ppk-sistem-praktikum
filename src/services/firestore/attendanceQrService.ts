@@ -1,12 +1,10 @@
 /**
- * Presensi QR: token diambil dari Cloud Function dan diverifikasi server
- * bersama geofence. Klien tidak menulis dokumen `attendance` langsung.
+ * Presensi QR: token dan verifikasi geofence dibuat server Node. Klien tidak
+ * menulis dokumen `attendance` langsung.
  */
-import { httpsCallable } from 'firebase/functions';
-
 import type { DeviceFix } from '../../domain/geoTypes';
 import type { AsyncActionResult } from '../../domain/types';
-import { functions } from '../firebase';
+import { callServerAction } from '../sessionServer/serverAction';
 import { logServiceError } from './serviceLog';
 
 export type AttendanceQr = {
@@ -27,12 +25,6 @@ export type QrCheckInData = {
   distanceMeters: number;
 };
 
-type CallableFailure = {
-  code?: string;
-  details?: { reason?: string } | null;
-  message?: string;
-};
-
 function failure(
   error: unknown,
   operation: string,
@@ -47,25 +39,17 @@ function failure(
     error,
   });
 
-  const callable = error as CallableFailure;
-  const code = String(callable.code ?? '')
-    .split('/')
-    .pop();
-  const reason =
-    callable.details?.reason ??
-    (code === 'already-exists'
-      ? 'already_checked_in'
-      : code === 'unauthenticated'
-        ? 'unauthenticated'
-        : code === 'permission-denied'
-          ? 'forbidden'
-          : code === 'unavailable'
-            ? 'network_error'
-            : fallbackReason);
+  const serverError = (error ?? {}) as { reason?: unknown; message?: unknown };
   return {
     ok: false,
-    reason,
-    message: callable.message || fallbackMessage,
+    reason:
+      typeof serverError.reason === 'string' && serverError.reason
+        ? serverError.reason
+        : fallbackReason,
+    message:
+      typeof serverError.message === 'string' && serverError.message
+        ? serverError.message
+        : fallbackMessage,
   };
 }
 
@@ -73,9 +57,10 @@ export async function requestAttendanceQr(
   sessionId: string,
 ): Promise<AsyncActionResult<AttendanceQr>> {
   try {
-    const callable = httpsCallable(functions, 'issueAttendanceQr');
-    const response = await callable({ sessionId });
-    return { ok: true, data: response.data as AttendanceQr };
+    const data = await callServerAction<AttendanceQr>('/issueAttendanceQr', {
+      sessionId,
+    });
+    return { ok: true, data };
   } catch (error) {
     return failure(
       error,
@@ -91,8 +76,7 @@ export async function checkInWithQr(
   input: QrCheckInInput,
 ): Promise<AsyncActionResult<QrCheckInData>> {
   try {
-    const callable = httpsCallable(functions, 'submitQrCheckIn');
-    const response = await callable({
+    const data = await callServerAction<QrCheckInData>('/submitQrCheckIn', {
       sessionId: input.sessionId,
       token: input.token,
       location: {
@@ -101,7 +85,7 @@ export async function checkInWithQr(
         accuracyMeters: input.deviceFix.accuracyMeters ?? null,
       },
     });
-    return { ok: true, data: response.data as QrCheckInData };
+    return { ok: true, data };
   } catch (error) {
     return failure(
       error,

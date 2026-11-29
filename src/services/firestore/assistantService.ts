@@ -12,9 +12,9 @@ import {
   updateDoc,
   deleteField,
 } from 'firebase/firestore';
-import { httpsCallable } from 'firebase/functions';
-import { auth, db, functions } from '../firebase';
+import { auth, db } from '../firebase';
 import { openSessionOnServer } from '../sessionServer/openSession';
+import { callServerAction } from '../sessionServer/serverAction';
 import { groupBySession } from './batching';
 import { normalizeAttendanceRecord } from './normalize';
 import { logServiceError, logServiceEvent, summarizeIds } from './serviceLog';
@@ -55,12 +55,14 @@ type LabSessionRoster = {
   courseCode: string;
 };
 
-async function loadLabSessionRoster(labId: string, classId: string) {
-  const getRoster = httpsCallable<
-    { labId: string; classId: string },
-    LabSessionRoster
-  >(functions, 'getLabSessionRoster');
-  return (await getRoster({ labId, classId })).data;
+async function loadLabSessionRoster(
+  labId: string,
+  classId: string,
+): Promise<LabSessionRoster> {
+  return callServerAction<LabSessionRoster>('/getLabSessionRoster', {
+    labId,
+    classId,
+  });
 }
 
 type AsyncFailure = { ok: false; reason: string; message: string };
@@ -68,11 +70,16 @@ type AsyncFailure = { ok: false; reason: string; message: string };
 function toFailure(e: unknown, operation: string): AsyncFailure {
   logServiceError({ service: 'assistantService', operation, error: e });
 
-  const code =
-    typeof e === 'object' && e !== null && 'code' in e
-      ? String((e as { code?: unknown }).code)
-      : '';
+  const error = (e ?? {}) as { code?: unknown; reason?: unknown };
+  const code = typeof error.code === 'string' ? error.code : '';
 
+  if (typeof error.reason === 'string' && error.reason) {
+    return {
+      ok: false,
+      reason: error.reason,
+      message: e instanceof Error ? e.message : 'Permintaan server gagal.',
+    };
+  }
   if (code === 'permission-denied') {
     return {
       ok: false,
@@ -208,9 +215,11 @@ export async function addParticipantByEmail(
     // Resolusi email dilakukan server: klien asisten tidak boleh query users.
     let studentUid: string | undefined;
     try {
-      const resolve = httpsCallable(functions, 'resolveStudentByEmail');
-      const response = await resolve({ email: email.trim() });
-      studentUid = (response.data as { uid?: string } | null)?.uid;
+      const student = await callServerAction<{ uid: string }>(
+        '/resolveStudentByEmail',
+        { email: email.trim() },
+      );
+      studentUid = student.uid;
     } catch {
       studentUid = undefined;
     }

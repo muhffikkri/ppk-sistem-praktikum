@@ -1,8 +1,5 @@
-import { httpsCallable } from 'firebase/functions';
-
 import type { AsyncActionResult } from '../../domain/types';
-import { functions } from '../firebase';
-import { callableFailureReason } from './callableFailure';
+import { callServerAction } from '../sessionServer/serverAction';
 import { logServiceError } from './serviceLog';
 
 type AssignmentRequest =
@@ -15,12 +12,11 @@ export async function changeLabAssignment(
   request: AssignmentRequest,
 ): Promise<AsyncActionResult<AssignmentResult>> {
   try {
-    const assign = httpsCallable<AssignmentRequest, AssignmentResult>(
-      functions,
-      'changeLabAssignment',
+    const data = await callServerAction<AssignmentResult>(
+      '/changeLabAssignment',
+      request,
     );
-    const result = await assign(request);
-    return { ok: true, data: result.data };
+    return { ok: true, data };
   } catch (error) {
     logServiceError({
       service: 'labDistributionService',
@@ -28,9 +24,13 @@ export async function changeLabAssignment(
       scope: request.labId,
       error,
     });
+    const serverError = (error ?? {}) as { reason?: unknown };
     return {
       ok: false,
-      reason: callableFailureReason(error) ?? 'assignment_failed',
+      reason:
+        typeof serverError.reason === 'string' && serverError.reason
+          ? serverError.reason
+          : 'assignment_failed',
       message: error instanceof Error ? error.message : 'Penempatan gagal.',
     };
   }
