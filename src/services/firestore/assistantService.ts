@@ -746,7 +746,7 @@ export function subscribeAttendanceForSession(
   );
 }
 /**
- * Attendance for up to 30 sessions through one listener (`in` filter cap).
+ * Attendance for one rules-safe chunk of sessions through one listener.
  * Records are sorted by check-in time on the client, so the query needs no
  * extra composite index. Every requested session gets an entry.
  */

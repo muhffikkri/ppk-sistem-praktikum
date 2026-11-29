@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { chunkIds, groupBySession, MAX_IN_FILTER_VALUES } from './batching';
+import {
+  chunkIds,
+  groupBySession,
+  MAX_IN_FILTER_VALUES,
+  MAX_RULE_ACCESS_IN_VALUES,
+} from './batching';
 
 test('chunkIds splits ids into in-filter sized chunks', () => {
   const ids = Array.from({ length: 65 }, (_, i) => `s${i}`);
@@ -10,6 +15,17 @@ test('chunkIds splits ids into in-filter sized chunks', () => {
     chunks.map((c) => c.length),
     [MAX_IN_FILTER_VALUES, MAX_IN_FILTER_VALUES, 5],
   );
+  assert.deepEqual(chunks.flat(), ids);
+});
+
+test('chunkIds keeps rule-scoped chunks below the get() limit', () => {
+  const ids = Array.from({ length: 14 }, (_, i) => `s${i}`);
+  const chunks = chunkIds(ids, MAX_RULE_ACCESS_IN_VALUES);
+  assert.deepEqual(
+    chunks.map((c) => c.length),
+    [MAX_RULE_ACCESS_IN_VALUES, 6],
+  );
+  assert.ok(MAX_RULE_ACCESS_IN_VALUES < 10);
   assert.deepEqual(chunks.flat(), ids);
 });
 

@@ -19,7 +19,7 @@ import type {
   UserProfile,
 } from '../../domain/types';
 import { classifyLeaveReason } from '../../../ai/leaveClassifier';
-import { chunkIds } from './batching';
+import { chunkIds, MAX_RULE_ACCESS_IN_VALUES } from './batching';
 import { waiveFineIfPresent } from './fineService';
 import { logServiceError, summarizeIds } from './serviceLog';
 
@@ -139,7 +139,7 @@ export function createLeaveService(db: Firestore) {
      * Leave requests for the assistant's managed sessions only; never
      * download all students' requests. Session ids come from the caller
      * (AssistantSessionsContext already listens to them), and requests are
-     * fetched with one listener per chunk of up to 30 sessions.
+     * fetched with one listener per rules-safe chunk of sessions.
      */
     subscribeAssistant(
       user: UserProfile,
@@ -148,7 +148,7 @@ export function createLeaveService(db: Firestore) {
       onError: (error: unknown) => void,
     ) {
       requireRole(user, 'assistant');
-      const chunks = chunkIds(sessionIds);
+      const chunks = chunkIds(sessionIds, MAX_RULE_ACCESS_IN_VALUES);
       const scope = summarizeIds(sessionIds);
       if (chunks.length === 0) {
         onData([]);

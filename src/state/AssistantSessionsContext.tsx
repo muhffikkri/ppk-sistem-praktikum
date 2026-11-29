@@ -26,7 +26,10 @@ import {
   subscribeAttendanceForSession,
   subscribeAttendanceForSessionChunk,
 } from '../services/firestore/assistantService';
-import { chunkIds } from '../services/firestore/batching';
+import {
+  chunkIds,
+  MAX_RULE_ACCESS_IN_VALUES,
+} from '../services/firestore/batching';
 import { db } from '../services/firebase';
 import { logServiceError } from '../services/firestore/serviceLog';
 import {
@@ -314,9 +317,9 @@ export const AssistantSessionsProvider = ({
 
   const sessionIds = state.sessions.map((s) => s.id).join(',');
 
-  // One attendance listener per chunk of up to 30 sessions instead of one per
-  // session. Only chunks whose membership changed are resubscribed; each
-  // snapshot updates its sessions in a single dispatch.
+  // One attendance listener per rules-safe chunk instead of one per session.
+  // Only chunks whose membership changed are resubscribed; each snapshot
+  // updates its sessions in a single dispatch.
   useEffect(() => {
     const listeners = attendanceUnsubsRef.current;
 
@@ -326,7 +329,10 @@ export const AssistantSessionsProvider = ({
       return;
     }
 
-    const chunks = chunkIds(sessionIds ? sessionIds.split(',') : []);
+    const chunks = chunkIds(
+      sessionIds ? sessionIds.split(',') : [],
+      MAX_RULE_ACCESS_IN_VALUES,
+    );
     const wanted = new Set(chunks.map((chunk) => chunk.join(',')));
 
     listeners.forEach((unsubscribe, key) => {
