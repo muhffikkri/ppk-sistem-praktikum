@@ -28,6 +28,7 @@ import {
 } from '../services/firestore/assistantService';
 import { chunkIds } from '../services/firestore/batching';
 import { db } from '../services/firebase';
+import { logServiceError } from '../services/firestore/serviceLog';
 import {
   PracticalClass,
   Session,
@@ -257,7 +258,13 @@ export const AssistantSessionsProvider = ({
           type: 'SET_STUDENTS',
           students: [...studentsCacheRef.current.values()],
         });
-      } catch {
+      } catch (error) {
+        logServiceError({
+          service: 'AssistantSessionsContext',
+          operation: 'loadStudentsDirectory',
+          uid,
+          error,
+        });
         dispatch({
           type: 'SET_ERROR',
           error: 'Gagal memuat daftar praktikan.',

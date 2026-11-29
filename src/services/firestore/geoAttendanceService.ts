@@ -25,6 +25,7 @@ import type {
 import { db } from '../firebase';
 import { issueFineIfLate } from './fineService';
 import { getLabById } from './labService';
+import { logServiceError } from './serviceLog';
 
 export type GeoCheckInInput = {
   session: Session;
@@ -144,6 +145,13 @@ export async function checkInWithGeofence(
       },
     };
   } catch (e) {
+    logServiceError({
+      service: 'geoAttendanceService',
+      operation: 'checkInWithGeofence',
+      scope: attendanceId,
+      uid: student.uid,
+      error: e,
+    });
     if (errorCode(e) === 'permission-denied') {
       try {
         const snap = await getDoc(attendanceRef);

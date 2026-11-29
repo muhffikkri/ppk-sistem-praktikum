@@ -22,6 +22,7 @@ import type {
   LeaveRequest,
   Session,
 } from '../../domain/types';
+import { logServiceError } from './serviceLog';
 
 /**
  * Menerbitkan tagihan denda keterlambatan jika presensi praktikan terlambat (SRS-4.11).
@@ -75,6 +76,12 @@ export async function issueFineIfLate(
     await setDoc(fineRef, fine, { merge: true });
     return { ok: true, fine };
   } catch (error: any) {
+    logServiceError({
+      service: 'fineService',
+      operation: 'issueFineIfLate',
+      scope: fineRef.id,
+      error,
+    });
     return { ok: false, reason: error?.message ?? 'unknown_error' };
   }
 }
@@ -113,6 +120,12 @@ export async function waiveFineIfPresent(
 
     return { ok: true };
   } catch (error: any) {
+    logServiceError({
+      service: 'fineService',
+      operation: 'waiveFineIfPresent',
+      scope: fineId,
+      error,
+    });
     return { ok: false, reason: error?.message ?? 'unknown_error' };
   }
 }
@@ -135,6 +148,12 @@ export function subscribeFinesForStudent(
       onData(snapshot.docs.map((docSnap) => docSnap.data() as Fine));
     },
     (err) => {
+      logServiceError({
+        service: 'fineService',
+        operation: 'subscribeFinesForStudent',
+        uid: studentId,
+        error: err,
+      });
       onError?.(err);
     },
   );

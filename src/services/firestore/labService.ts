@@ -26,6 +26,7 @@ import type { AsyncActionResult } from '../../domain/types';
 import { DEFAULT_TOLERANCE_MINUTES } from '../../domain/lateToleranceRules';
 import { db, functions } from '../firebase';
 import { callableFailureReason } from './callableFailure';
+import { logServiceError } from './serviceLog';
 
 const LABS = 'labs';
 const labsCol = collection(db, LABS);
@@ -35,7 +36,9 @@ type AsyncFailure = { ok: false; reason: string; message: string };
 export const LAB_IN_USE_MESSAGE =
   'Laboratorium masih digunakan oleh sesi praktikum. Nonaktifkan lab agar riwayat dan presensi tetap tersimpan.';
 
-function toFailure(e: unknown): AsyncFailure {
+function toFailure(e: unknown, operation: string): AsyncFailure {
+  logServiceError({ service: 'labService', operation, error: e });
+
   const code =
     typeof e === 'object' && e !== null && 'code' in e
       ? String((e as { code?: unknown }).code)
@@ -132,7 +135,7 @@ export function subscribeLabs(
   return onSnapshot(
     query(labsCol, orderBy('name')),
     (snap) => onData(snap.docs.map((d) => normalizeLab(d.id, d.data()))),
-    (e) => onError(toFailure(e).message),
+    (e) => onError(toFailure(e, 'subscribeLabs').message),
   );
 }
 
@@ -174,7 +177,7 @@ export async function getLabById(
       message: 'Laboratorium tidak ditemukan.',
     };
   } catch (e) {
-    return toFailure(e);
+    return toFailure(e, 'getLabById');
   }
 }
 
@@ -194,7 +197,7 @@ export async function createLab(
     });
     return { ok: true, data: ref.id };
   } catch (e) {
-    return toFailure(e);
+    return toFailure(e, 'createLab');
   }
 }
 
@@ -211,7 +214,7 @@ export async function updateLab(
     });
     return { ok: true };
   } catch (e) {
-    return toFailure(e);
+    return toFailure(e, 'updateLab');
   }
 }
 
@@ -226,7 +229,7 @@ export async function setLabActive(
     });
     return { ok: true };
   } catch (e) {
-    return toFailure(e);
+    return toFailure(e, 'setLabActive');
   }
 }
 
@@ -238,6 +241,6 @@ export async function deleteLab(labId: string): Promise<AsyncActionResult> {
     if (callableFailureReason(e) === 'lab_in_use') {
       return { ok: false, reason: 'lab_in_use', message: LAB_IN_USE_MESSAGE };
     }
-    return toFailure(e);
+    return toFailure(e, 'deleteLab');
   }
 }

@@ -21,6 +21,7 @@ import type {
 import { classifyLeaveReason } from '../../../ai/leaveClassifier';
 import { chunkIds } from './batching';
 import { waiveFineIfPresent } from './fineService';
+import { logServiceError, summarizeIds } from './serviceLog';
 
 export class LeaveError extends Error {
   constructor(
@@ -47,13 +48,18 @@ export function validateReason(reason: string) {
     throw new LeaveError('validation_error', 'Alasan izin minimal 5 karakter.');
   return reason.trim();
 }
-export function leaveFailure(error: unknown): {
+export function leaveFailure(
+  error: unknown,
+  operation = 'leaveAction',
+): {
   ok: false;
   reason: ActionFailureReason;
   message: string;
 } {
   if (error instanceof LeaveError)
     return { ok: false, reason: error.reason, message: error.message };
+
+  logServiceError({ service: 'leaveService', operation, error });
   const code = (error as { code?: string } | null)?.code;
   if (code === 'permission-denied')
     return {
@@ -89,7 +95,15 @@ export function createLeaveService(db: Firestore) {
               (item) => ({ ...item.data(), id: item.id }) as Session,
             ),
           ),
-        onError,
+        (error) => {
+          logServiceError({
+            service: 'leaveService',
+            operation: 'subscribeStudentSessions',
+            uid: user.uid,
+            error,
+          });
+          onError(error);
+        },
       );
     },
     subscribeStudent(
@@ -110,7 +124,15 @@ export function createLeaveService(db: Firestore) {
               (item) => ({ ...item.data(), id: item.id }) as LeaveRequest,
             ),
           ),
-        onError,
+        (error) => {
+          logServiceError({
+            service: 'leaveService',
+            operation: 'subscribeStudent',
+            uid: user.uid,
+            error,
+          });
+          onError(error);
+        },
       );
     },
     /**
@@ -127,6 +149,7 @@ export function createLeaveService(db: Firestore) {
     ) {
       requireRole(user, 'assistant');
       const chunks = chunkIds(sessionIds);
+      const scope = summarizeIds(sessionIds);
       if (chunks.length === 0) {
         onData([]);
         return () => {};
@@ -153,7 +176,16 @@ export function createLeaveService(db: Firestore) {
             );
             emit();
           },
-          onError,
+          (error) => {
+            logServiceError({
+              service: 'leaveService',
+              operation: 'subscribeAssistant',
+              scope,
+              uid: user.uid,
+              error,
+            });
+            onError(error);
+          },
         ),
       );
       return () => stops.forEach((stop) => stop());
