@@ -17,6 +17,7 @@ import type {
 } from '../../domain/geoTypes';
 import { isSessionLive } from '../../domain/sessionRules';
 import type { Session, UserRole } from '../../domain/types';
+import { logServiceError } from './serviceLog';
 
 /**
  * Memeriksa apakah suatu sesi ditugaskan pada laboratorium tertentu.
@@ -167,7 +168,15 @@ export function subscribeLabActivities(
       currentLabs = labs.filter((lab) => lab.isActive).map(toLabLocation);
       update();
     },
-    (message) => onError?.(message),
+    (message) => {
+      logServiceError({
+        service: 'labActivityService',
+        operation: 'subscribeLabs',
+        uid: scope.uid,
+        error: message,
+      });
+      onError?.(message);
+    },
   );
 
   const membershipField =
@@ -185,7 +194,16 @@ export function subscribeLabActivities(
       );
       update();
     },
-    (err) => onError?.(err.message),
+    (err) => {
+      logServiceError({
+        service: 'labActivityService',
+        operation: 'subscribeSessions',
+        scope: membershipField,
+        uid: scope.uid,
+        error: err,
+      });
+      onError?.(err.message);
+    },
   );
 
   return () => {

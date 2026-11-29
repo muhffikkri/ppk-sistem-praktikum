@@ -9,6 +9,7 @@ import {
 } from '../../domain/labImportRules';
 import { functions } from '../firebase';
 import { changeLabAssignment } from './labDistributionService';
+import { logServiceError } from './serviceLog';
 
 const headers: Record<ImportEntityType, string> = {
   lab: 'name,building,latitude,longitude,radiusMeters,isActive,description',
@@ -71,6 +72,12 @@ export async function executeLabImport(
       }
       executed.set(row.rowNumber, { ok: true, message: 'Data tersimpan.' });
     } catch (error) {
+      logServiceError({
+        service: 'labImportService',
+        operation: 'executeLabImport',
+        scope: `row:${row.rowNumber}`,
+        error,
+      });
       executed.set(row.rowNumber, {
         ok: false,
         message:

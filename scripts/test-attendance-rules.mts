@@ -686,6 +686,57 @@ check(
   'allowed',
 );
 check(
+  'asisten A list presensi 9 sesi dalam satu in-filter',
+  await attempt(() =>
+    getDocs(
+      query(
+        collection(db, 'attendance'),
+        where('sessionId', 'in', [
+          's1',
+          's2-early',
+          's3-late',
+          's4-future',
+          's5-now',
+          's6-closed',
+          's7-leave-closed',
+          's8-edit',
+          's9-cancel',
+        ]),
+      ),
+    ),
+  ),
+  'allowed',
+);
+// Rule list presensi membaca sesi induk per id; Firestore membatasi 10
+// exists()/get() per query, jadi chunk 30 ditolak walaupun filter `in` legal.
+await adminDb
+  .doc('sessions/s10-rules-limit')
+  .set(sessionDoc(nowMs - 10 * minuteMs, nowMs + 50 * minuteMs, 'scheduled'));
+check(
+  'asisten A list presensi 10 sesi ditolak batas get() rules',
+  await attempt(() =>
+    getDocs(
+      query(
+        collection(db, 'attendance'),
+        where('sessionId', 'in', [
+          's1',
+          's2-early',
+          's3-late',
+          's4-future',
+          's5-now',
+          's6-closed',
+          's7-leave-closed',
+          's8-edit',
+          's9-cancel',
+          's10-rules-limit',
+        ]),
+      ),
+    ),
+  ),
+  'denied',
+);
+await adminDb.doc('sessions/s10-rules-limit').delete();
+check(
   'asisten tidak boleh query seluruh users',
   await attempt(() =>
     getDocs(query(collection(db, 'users'), where('role', '==', 'student'))),

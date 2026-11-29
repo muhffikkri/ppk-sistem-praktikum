@@ -22,6 +22,7 @@ import {
   subscribeStudentClasses,
   subscribeStudentSessions,
 } from '../services/firestore/studentService';
+import { logServiceError } from '../services/firestore/serviceLog';
 import { useAuth } from './AuthContext';
 
 const forbidden = (): {
@@ -127,7 +128,12 @@ export function StudentAttendanceProvider({
         markReady();
       },
       (msg) => {
-        if (__DEV__) console.warn('[StudentAttendance] sessions error:', msg);
+        logServiceError({
+          service: 'StudentAttendanceContext',
+          operation: 'subscribeStudentSessions',
+          uid,
+          error: msg,
+        });
         dispatch({
           type: 'SET_ERROR',
           error: 'Gagal memuat jadwal. Periksa koneksi lalu coba lagi.',
@@ -144,7 +150,12 @@ export function StudentAttendanceProvider({
         markReady();
       },
       (msg) => {
-        if (__DEV__) console.warn('[StudentAttendance] attendance error:', msg);
+        logServiceError({
+          service: 'StudentAttendanceContext',
+          operation: 'subscribeStudentAttendance',
+          uid,
+          error: msg,
+        });
         dispatch({
           type: 'SET_ERROR',
           error:
@@ -158,7 +169,12 @@ export function StudentAttendanceProvider({
       uid,
       (classes) => dispatch({ type: 'SET_CLASSES', classes }),
       (msg) => {
-        if (__DEV__) console.warn('[StudentAttendance] classes error:', msg);
+        logServiceError({
+          service: 'StudentAttendanceContext',
+          operation: 'subscribeStudentClasses',
+          uid,
+          error: msg,
+        });
         dispatch({
           type: 'SET_ERROR',
           error: 'Gagal memuat kelas. Periksa koneksi lalu coba lagi.',

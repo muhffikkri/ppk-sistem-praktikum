@@ -1,6 +1,14 @@
 /** Firestore caps the values of an `in` filter at 30. */
 export const MAX_IN_FILTER_VALUES = 30;
 
+/**
+ * Rules for `attendance` and `leave_requests` read the parent session once per
+ * id in an `in` filter. Firestore allows only 10 `exists()`/`get()` calls per
+ * query, so a 30-id chunk is denied even though the filter itself is legal.
+ * Eight leaves room for the role lookup in the same evaluation.
+ */
+export const MAX_RULE_ACCESS_IN_VALUES = 8;
+
 /** Split ids into consecutive chunks that each fit one `in` filter. */
 export function chunkIds(
   ids: readonly string[],

@@ -3,6 +3,7 @@ import { httpsCallable } from 'firebase/functions';
 import type { AsyncActionResult } from '../../domain/types';
 import { functions } from '../firebase';
 import { callableFailureReason } from './callableFailure';
+import { logServiceError } from './serviceLog';
 
 type AssignmentRequest =
   | { action: 'participant' | 'assistant'; identifier: string; labId: string }
@@ -21,6 +22,12 @@ export async function changeLabAssignment(
     const result = await assign(request);
     return { ok: true, data: result.data };
   } catch (error) {
+    logServiceError({
+      service: 'labDistributionService',
+      operation: `changeLabAssignment:${request.action}`,
+      scope: request.labId,
+      error,
+    });
     return {
       ok: false,
       reason: callableFailureReason(error) ?? 'assignment_failed',
