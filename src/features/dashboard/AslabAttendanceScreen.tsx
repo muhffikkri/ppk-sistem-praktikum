@@ -161,7 +161,7 @@ export function AslabAttendanceScreen({ navigation }: Props) {
 
   return (
     <Screen>
-      <RootTopBar />
+      <RootTopBar subtitle="Portal Aslab" />
       <View style={styles.feed}>
         <Header
           title="Presensi"
