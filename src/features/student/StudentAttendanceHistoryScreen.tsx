@@ -20,6 +20,8 @@ import { AttendanceRecordCard } from '../attendance/AttendanceRecordCard';
 import { AttendanceSummary } from '../attendance/AttendanceSummary';
 import {
   isCurrentMonth,
+  isCurrentWeek,
+  isToday,
   punctualityCounts,
   punctualityOf,
 } from '../attendance/punctuality';
@@ -28,12 +30,12 @@ import { RootTopBar } from '../shell/RootTopBar';
 import { formatClock, formatSessionDate, formatTimeRange } from './formatters';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'DockTabs'>;
-type Filter = 'all' | 'onTime' | 'late' | 'month';
+type Filter = 'all' | 'today' | 'week' | 'month';
 
 const FILTERS: SegmentedOption<Filter>[] = [
   { value: 'all', label: 'Semua' },
-  { value: 'onTime', label: 'Tepat waktu' },
-  { value: 'late', label: 'Terlambat' },
+  { value: 'today', label: 'Hari ini' },
+  { value: 'week', label: 'Minggu ini' },
   { value: 'month', label: 'Bulan ini' },
 ];
 
@@ -71,9 +73,17 @@ export function StudentAttendanceHistoryScreen({ navigation }: Props) {
   const total = attendanceHistory.length;
   const rate =
     sessions.length > 0 ? Math.round((total / sessions.length) * 100) : 0;
-  const monthCount = attendanceHistory.filter((record) =>
-    isCurrentMonth(record.checkedInAt),
-  ).length;
+  const periodCounts: Record<Filter, number> = {
+    all: total,
+    today: 0,
+    week: 0,
+    month: 0,
+  };
+  for (const record of attendanceHistory) {
+    if (isToday(record.checkedInAt)) periodCounts.today += 1;
+    if (isCurrentWeek(record.checkedInAt)) periodCounts.week += 1;
+    if (isCurrentMonth(record.checkedInAt)) periodCounts.month += 1;
+  }
 
   const sorted = [...attendanceHistory].sort((a, b) => {
     const diff = Date.parse(b.checkedInAt) - Date.parse(a.checkedInAt);
@@ -82,20 +92,14 @@ export function StudentAttendanceHistoryScreen({ navigation }: Props) {
 
   const options: SegmentedOption<Filter>[] = FILTERS.map((option) => ({
     ...option,
-    label:
-      option.value === 'all'
-        ? `Semua (${total})`
-        : option.value === 'onTime'
-          ? `Tepat waktu (${counts.onTime})`
-          : option.value === 'late'
-            ? `Terlambat (${counts.late})`
-            : `Bulan ini (${monthCount})`,
+    label: `${option.label} (${periodCounts[option.value]})`,
   }));
 
   const visible = sorted.filter((record) => {
     if (filter === 'all') return true;
-    if (filter === 'month') return isCurrentMonth(record.checkedInAt);
-    return punctualityOf(record, getSessionById(record.sessionId)) === filter;
+    if (filter === 'today') return isToday(record.checkedInAt);
+    if (filter === 'week') return isCurrentWeek(record.checkedInAt);
+    return isCurrentMonth(record.checkedInAt);
   });
 
   return (
