@@ -15,7 +15,7 @@ import {
   subscribeSessionsForCourses,
 } from '../../services/firestore/labDashboardService';
 import { useAuth } from '../../state';
-import { useMinuteClock } from './useMinuteClock';
+import { useMinuteClock } from '../../shared/time/useMinuteClock';
 
 /** Jendela sesi "saat ini": awal hari ini sampai lima minggu ke depan. */
 const CURRENT_WINDOW_DAYS = 35;
