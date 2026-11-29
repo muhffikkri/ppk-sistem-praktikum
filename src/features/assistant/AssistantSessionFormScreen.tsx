@@ -8,7 +8,8 @@ import {
   blockHourOf,
   defaultEndHour,
   endHourOptions,
-  formatHourLabel,
+  firstFreeHourBlock,
+  occupiedHourBlocks,
   startHourOptions,
   validateSessionTimeBlock,
 } from '../../domain/sessionTimeRules';
@@ -25,15 +26,12 @@ import {
   Header,
 } from '../../shared/ui';
 import { useAssistantSessionsViewModel } from '../../state';
+import { TimeSlotGrid } from './components/TimeSlotGrid';
 import { useLabManagement } from '../labs/useLabManagement';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'AssistantSessionForm'>;
 
 const START_HOURS = startHourOptions();
-const START_OPTIONS = START_HOURS.map((hour) => ({
-  value: String(hour),
-  label: formatHourLabel(hour),
-}));
 
 /** Tanggal dari `day` pada jam bulat `hour`. */
 function atHour(day: Date, hour: number): Date {
@@ -49,7 +47,7 @@ function nextStartHour(now: Date): number {
 }
 
 export function AssistantSessionFormScreen({ route, navigation }: Props) {
-  const { classes, getSessionById, createSession, updateSession } =
+  const { classes, sessions, getSessionById, createSession, updateSession } =
     useAssistantSessionsViewModel();
   const {
     labs,
@@ -103,34 +101,39 @@ export function AssistantSessionFormScreen({ route, navigation }: Props) {
     if (startHour === null) return null;
     return blockHourOf(new Date(existing.endsAt), endHourOptions(startHour));
   });
-  const [endTouched, setEndTouched] = useState(isEditing);
-  const [startError, setStartError] = useState<string>();
   const [classError, setClassError] = useState<string>();
   const [endError, setEndError] = useState<string>();
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const editable = isEditing ? existing?.status === 'scheduled' : true;
 
-  const endOptions = useMemo(
-    () =>
-      startHour === null
-        ? []
-        : endHourOptions(startHour).map((hour) => ({
-            value: String(hour),
-            label: formatHourLabel(hour),
-            description: `${hour - startHour} jam`,
-          })),
-    [startHour],
+  const occupiedHours = useMemo(
+    () => occupiedHourBlocks(sessions, day, selectedLab ?? null, sessionId),
+    [sessions, day, selectedLab, sessionId],
   );
 
-  const onStartChange = (value: string) => {
-    const hour = Number(value);
-    setStartHour(hour);
-    setStartError(undefined);
-    setEndError(undefined);
-    const stillValid =
-      endHour !== null && endHourOptions(hour).includes(endHour);
-    if (!endTouched || !stillValid) setEndHour(defaultEndHour(hour));
+  // Lab/tanggal baru bisa membuat jam terpilih terisi; cari rentang bebas.
+  const relocateSelection = (
+    nextDay: Date,
+    nextLab: { id: string; name: string } | undefined,
+  ) => {
+    if (startHour === null || endHour === null) return;
+    const nextOccupied = occupiedHourBlocks(
+      sessions,
+      nextDay,
+      nextLab ?? null,
+      sessionId,
+    );
+    const free = firstFreeHourBlock(
+      nextOccupied,
+      startHour,
+      endHour - startHour,
+    );
+    setStartHour(free?.startHour ?? null);
+    setEndHour(free?.endHour ?? null);
+    setEndError(
+      free ? undefined : 'Jam yang dipilih sudah terisi. Pilih rentang lain.',
+    );
   };
 
   const handleSubmit = async () => {
@@ -138,9 +141,16 @@ export function AssistantSessionFormScreen({ route, navigation }: Props) {
     setFormError(null);
     setClassError(classId ? undefined : 'Pilih kelas terlebih dahulu');
     setLabError(selectedLab ? undefined : 'Pilih lab tempat praktikum');
-    setStartError(startHour === null ? 'Pilih jam mulai' : undefined);
     if (startHour === null || endHour === null) {
-      setEndError('Pilih jam selesai');
+      setEndError('Pilih rentang waktu sesi');
+      return;
+    }
+    const blocked = Array.from(
+      { length: endHour - startHour },
+      (_, index) => startHour + index,
+    ).some((hour) => occupiedHours.has(hour));
+    if (blocked) {
+      setEndError('Jam yang dipilih sudah terisi. Pilih rentang lain.');
       return;
     }
     const startsAt = atHour(day, startHour);
@@ -230,6 +240,33 @@ export function AssistantSessionFormScreen({ route, navigation }: Props) {
           onChangeText={setTitle}
           placeholder="Mis. Pertemuan 1"
         />
+
+        <DateTimeField
+          label="Tanggal"
+          mode="date"
+          value={day}
+          onChange={(value) => {
+            setDay(value);
+            relocateSelection(value, selectedLab);
+          }}
+        />
+
+        <TimeSlotGrid
+          occupiedHours={occupiedHours}
+          startHour={startHour}
+          endHour={endHour}
+          onSelect={(nextStart, nextEnd) => {
+            setStartHour(nextStart);
+            setEndHour(nextEnd);
+            setEndError(undefined);
+          }}
+        />
+        {endError ? (
+          <Text variant="caption" tone="danger">
+            {endError}
+          </Text>
+        ) : null}
+
         {labsError ? (
           <Banner tone="danger" title="Gagal memuat lab" message={labsError} />
         ) : !labsLoading && selectableLabs.length === 0 ? (
@@ -264,43 +301,11 @@ export function AssistantSessionFormScreen({ route, navigation }: Props) {
             onChange={(id) => {
               setPickedLabId(id);
               setLabError(undefined);
+              relocateSelection(day, selectableLabs.find((l) => l.id === id));
             }}
             error={labError}
           />
         )}
-
-        <DateTimeField
-          label="Tanggal"
-          mode="date"
-          value={day}
-          onChange={setDay}
-        />
-        <SelectField
-          label="Jam mulai"
-          placeholder="Pilih jam mulai"
-          value={startHour === null ? null : String(startHour)}
-          options={START_OPTIONS}
-          onChange={onStartChange}
-          error={startError}
-        />
-        <SelectField
-          label="Jam selesai"
-          placeholder={
-            startHour === null ? 'Pilih jam mulai dulu' : 'Pilih jam selesai'
-          }
-          value={endHour === null ? null : String(endHour)}
-          options={endOptions}
-          onChange={(value) => {
-            setEndHour(Number(value));
-            setEndTouched(true);
-            setEndError(undefined);
-          }}
-          error={endError}
-        />
-        <Text variant="caption" tone="muted">
-          Sesi berlangsung pada jam bulat antara 07.00 dan 20.00, durasi 1–4
-          jam.
-        </Text>
 
         {formError ? (
           <Banner tone="danger" title="Gagal menyimpan" message={formError} />
