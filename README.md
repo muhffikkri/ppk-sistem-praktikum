@@ -148,7 +148,7 @@ Folder `functions/` masih berisi callable dan webhook lama, tetapi aplikasi suda
 | `POST /getAslabAttendanceAnalytics`, `POST /getAslabAttendanceRoster` | Rekap presensi Aslab |
 | `POST /webhooks/midtrans` | Webhook status pembayaran (dipanggil Midtrans) |
 
-Worker menutup sesi `open` otomatis setelah `endsAt + 10 menit`; UI berhenti menyegarkan QR tepat pada `endsAt`. Isi `EXPO_PUBLIC_NOTIFICATION_SERVER_URL` di `.env` dengan base URL worker tanpa slash akhir, mis. `https://ppknotif.labserver.site`. Karena Expo meng-inline variabel `EXPO_PUBLIC_*`, restart Metro dan pasang ulang development build setelah mengubah nilai ini. Tanpa env, aksi server mengembalikan kesalahan konfigurasi, bukan `functions/not-found`.
+Worker menutup sesi `open` otomatis setelah `endsAt + 10 menit`; UI berhenti menyegarkan QR tepat pada `endsAt`. Isi `EXPO_PUBLIC_NOTIFICATION_SERVER_URL` di `.env` dengan base URL worker tanpa slash akhir; contoh format dan penyiapan ada di README repo worker. Karena Expo meng-inline variabel `EXPO_PUBLIC_*`, restart Metro dan pasang ulang development build setelah mengubah nilai ini. Tanpa env, aksi server mengembalikan kesalahan konfigurasi, bukan `functions/not-found`.
 
 Sebelum deploy rules, jalankan `npm run test:rules` (butuh Java). Tes ini menyalakan Firestore + Auth emulator lalu mencoba presensi dari dalam radius, di luar radius, dan dengan jarak dipalsukan.
 

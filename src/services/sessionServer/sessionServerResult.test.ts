@@ -13,8 +13,8 @@ test('sessionServerEndpoint membuang slash akhir dan menolak base URL kosong', (
     'https://api.example.com/openSession',
   );
   assert.equal(
-    sessionServerEndpoint('ppknotif.labserver.site/', '/openSession'),
-    'https://ppknotif.labserver.site/openSession',
+    sessionServerEndpoint('worker.example.com/', '/openSession'),
+    'https://worker.example.com/openSession',
   );
   assert.throws(
     () => sessionServerEndpoint('  ', '/openSession'),
