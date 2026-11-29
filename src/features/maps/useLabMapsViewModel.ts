@@ -3,7 +3,7 @@
  * Mengelola state real-time aktivitas lab, pelacakan posisi GPS pengguna, dan interaksi peta.
  */
 import { useNavigation } from '@react-navigation/native';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import * as Location from 'expo-location';
 import {
   DEFAULT_CAMPUS_CENTER,
@@ -11,7 +11,12 @@ import {
   type LabMapFilter,
   type UserLocationState,
 } from '../../domain/geoTypes';
-import { subscribeLabActivities } from '../../services/firestore/labActivityService';
+import {
+  computeLabActivities,
+  subscribeLabActivities,
+  type LabActivitySource,
+} from '../../services/firestore/labActivityService';
+import { useMinuteClock } from '../../shared/time/useMinuteClock';
 import { useAuth } from '../../state';
 
 // Balanced accuracy is enough to show the user's dot on the campus map.
@@ -27,8 +32,8 @@ export function useLabMapsViewModel() {
   const uid = user?.uid;
   const role = user?.role;
   const [attempt, setAttempt] = useState(0);
-  const [activities, setActivities] = useState<LabActivity[]>([]);
-  const [selectedLab, setSelectedLab] = useState<LabActivity | null>(null);
+  const [source, setSource] = useState<LabActivitySource | null>(null);
+  const [selectedLabId, setSelectedLabId] = useState<string | null>(null);
   const [filter, setFilter] = useState<LabMapFilter>('all');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -43,6 +48,25 @@ export function useLabMapsViewModel() {
   });
 
   const navigation = useNavigation();
+  const now = useMinuteClock();
+
+  // Hitung ulang saat menit berganti agar status lab tidak bergantung pada snapshot.
+  const activities = useMemo(
+    () =>
+      source
+        ? computeLabActivities(source.labs, source.sessions, now)
+        : [],
+    [source, now],
+  );
+  const selectedLab = useMemo(
+    () => activities.find((a) => a.lab.id === selectedLabId) ?? null,
+    [activities, selectedLabId],
+  );
+  const setSelectedLab = useCallback(
+    (activity: LabActivity | null) =>
+      setSelectedLabId(activity?.lab.id ?? null),
+    [],
+  );
 
   // 1. Subscribe ke aktivitas lab (Firestore)
   useEffect(() => {
@@ -50,16 +74,10 @@ export function useLabMapsViewModel() {
 
     const unsubscribe = subscribeLabActivities(
       { uid, role },
-      (data) => {
-        setActivities(data);
+      (_data, nextSource) => {
+        setSource(nextSource);
         setError(null);
         setLoading(false);
-
-        // Jika ada lab yang sedang dipilih, perbarui datanya secara real-time
-        setSelectedLab((prev) => {
-          if (!prev) return null;
-          return data.find((a) => a.lab.id === prev.lab.id) ?? prev;
-        });
       },
       (message) => {
         setError(message);

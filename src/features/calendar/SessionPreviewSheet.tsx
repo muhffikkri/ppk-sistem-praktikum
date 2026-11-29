@@ -1,6 +1,8 @@
 import { StyleSheet, View } from 'react-native';
 
+import { isWithinOpenWindow } from '../../domain/sessionRules';
 import type { Session } from '../../domain/types';
+import { useMinuteClock } from '../../shared/time/useMinuteClock';
 import { Button, ConfirmSheet, InfoRow, spacing } from '../../shared/ui';
 import { formatSessionDate, formatTimeRange } from '../student/formatters';
 
@@ -35,6 +37,10 @@ export function SessionPreviewSheet({
   onQr,
   onRecap,
 }: Props) {
+  const now = useMinuteClock();
+  const canOpen =
+    session?.status === 'scheduled' && isWithinOpenWindow(session, now.getTime());
+
   return (
     <ConfirmSheet
       visible={session !== null}
@@ -59,6 +65,7 @@ export function SessionPreviewSheet({
             <Button
               label="Buka sesi"
               variant="primary"
+              disabled={!canOpen}
               onPress={() => onOpenSession(session)}
             />
           ) : null}

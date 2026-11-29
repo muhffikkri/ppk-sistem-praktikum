@@ -12,7 +12,7 @@ function openSessionPatch(
   actorUid = '',
 ) {
   if (!session) return { error: 'session_not_found' };
-  if (session.status !== 'scheduled' && session.status !== 'closed') {
+  if (session.status !== 'scheduled') {
     return { error: 'invalid_status' };
   }
 

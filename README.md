@@ -124,16 +124,18 @@ Update hanya diterima build yang `runtimeVersion` dan channel-nya cocok. Perubah
 
 ## Firebase: rules, functions, dan Maps (Sprint 3)
 
-Presensi wajib memindai QR berputar (token HMAC `{sessionId}.{slot 30 detik}.{signature}`) yang dibuat asisten lewat callable `issueAttendanceQr`. `submitQrCheckIn` memverifikasi token, jendela sesi, kepesertaan, izin, dan geofence di server; klien tidak bisa menulis dokumen `attendance` langsung. Rules dan Cloud Functions (callable, webhook, dan scheduler penutup sesi) baru berlaku setelah di-deploy:
+Presensi wajib memindai QR berputar (token HMAC `{sessionId}.{slot 30 detik}.{signature}`) yang dibuat asisten lewat callable `issueAttendanceQr`. `submitQrCheckIn` memverifikasi token, jendela sesi, kepesertaan, izin, dan geofence di server; klien tidak bisa menulis dokumen `attendance` langsung. Rules dan Cloud Functions yang masih dipakai (callable lain dan webhook Midtrans) baru berlaku setelah di-deploy:
 
 ```bash
 firebase deploy --only firestore:rules --project project-praktikum-sprint
 firebase deploy --only functions --project project-praktikum-sprint
 ```
 
+Pembukaan sesi dan penutupan otomatis **tidak** memakai Cloud Functions. Aplikasi memanggil `POST /openSession` ke worker Node [`ppk-notification-server`](https://github.com/muhffikkri/ppk-notification-server) dengan Firebase ID token; worker juga menutup sesi `open` setelah `endsAt + 10 menit`. Isi `EXPO_PUBLIC_NOTIFICATION_SERVER_URL` di `.env` dengan base URL worker yang publicly reachable (tanpa `/`). Tanpa env ini, tombol buka sesi mengembalikan kesalahan konfigurasi, bukan `functions/not-found`.
+
 Sebelum deploy rules, jalankan `npm run test:rules` (butuh Java). Tes ini menyalakan Firestore + Auth emulator lalu mencoba presensi dari dalam radius, di luar radius, dan dengan jarak dipalsukan.
 
-Push notification **tidak lagi memakai FCM SDK atau Cloud Functions**. Seluruh trigger (`session_scheduled`, `session_opened`, `schedule_changed`, `leave_decided`, `fine_issued`, `payment_success`, `payment_failed`), penulisan inbox, antrean `push_delivery`, retry, dan pengecekan receipt dijalankan worker Node.js [`ppk-notification-server`](https://github.com/muhffikkri/ppk-notification-server). Token akses Expo dibaca dari environment worker (`EXPO_PUSH_ACCESS_TOKEN`); Functions tidak lagi memakai secret push. QR presensi membutuhkan secret `ATTENDANCE_QR_SECRET`; generate nilai acak dan simpan dengan `firebase functions:secrets:set ATTENDANCE_QR_SECRET` sebelum deploy functions. Nilai secret tidak boleh disimpan di repo.
+Push notification **tidak lagi memakai FCM SDK atau Cloud Functions**. Seluruh trigger (`session_scheduled`, `session_opened`, `schedule_changed`, `leave_decided`, `fine_issued`, `payment_success`, `payment_failed`), penulisan inbox, antrean `push_delivery`, retry, dan pengecekan receipt dijalankan worker Node.js [`ppk-notification-server`](https://github.com/muhffikkri/ppk-notification-server). Hal yang sama berlaku untuk `openSession` dan auto-close sesi. Token akses Expo dibaca dari environment worker (`EXPO_PUSH_ACCESS_TOKEN`); Functions tidak lagi memakai secret push. QR presensi membutuhkan secret `ATTENDANCE_QR_SECRET`; generate nilai acak dan simpan dengan `firebase functions:secrets:set ATTENDANCE_QR_SECRET` sebelum deploy functions. Nilai secret tidak boleh disimpan di repo.
 
 ### Inbox notifikasi
 
@@ -148,7 +150,7 @@ Setiap push juga disimpan ke `users/{uid}/notifications/{id}` dan tampil di laya
 | Denda diterbitkan (`fine_issued`) | Pemilik denda | Detail denda |
 | Pembayaran berhasil/gagal (`payment_success`, `payment_failed`) | Pemilik denda | Detail denda |
 
-Worker memakai `src/pushEvents.js` di reponya sendiri sebagai satu-satunya sumber pembentuk event, inbox, dan pesan. Cloud Functions hanya menyediakan callable yang dipanggil klien, webhook Midtrans, dan scheduler penutup sesi. Antrean `push_delivery` memakai ID deterministik, diproses ulang untuk retry dan receipt; TTL `expireAt` diset 7 hari setelah kejadian. Detail penyiapan ada di README repo worker.
+Worker memakai `src/pushEvents.js` di reponya sendiri sebagai satu-satunya sumber pembentuk event, inbox, dan pesan. Aturan buka/tutup sesi ada di `src/sessionActions.js` pada repo yang sama. Cloud Functions hanya menyediakan callable lain yang masih dipanggil klien dan webhook Midtrans. Antrean `push_delivery` memakai ID deterministik, diproses ulang untuk retry dan receipt; TTL `expireAt` diset 7 hari setelah kejadian. Detail penyiapan ada di README repo worker.
 
 Sesi yang dibuat sebelum ada pilihan lab belum punya `labId`, sehingga praktikan tidak bisa presensi. Buka sesi tersebut di aplikasi asisten, pilih lab, lalu simpan. Seeder sudah membuat data `labs` dan mengisi `labId` di setiap sesi; ubah koordinat lab lewat aplikasi asisten bila ingin mencoba presensi dari lokasi lain.
 

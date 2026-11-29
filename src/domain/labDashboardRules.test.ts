@@ -149,6 +149,38 @@ describe('buildLabDashboard (SRS-4.12, SRS-4.13)', () => {
     assert.equal(summary.labs[1].next?.id, 'next');
   });
 
+  it('tidak menampilkan sesi open yang sudah lewat jam selesai sebagai live', () => {
+    const expired = session('expired', new Date(2026, 10, 25, 9), {
+      labId: 'l1',
+      status: 'open',
+    });
+    const live = session('live', new Date(2026, 10, 26, 9), {
+      labId: 'l2',
+      status: 'open',
+    });
+    const summary = buildLabDashboard({
+      labs: [lab('l1'), lab('l2')],
+      classes: [],
+      periodSessions: [expired, live],
+      currentSessions: [],
+      range,
+      now: NOW,
+    });
+
+    assert.deepEqual(
+      summary.live.map((s) => s.id),
+      ['live'],
+    );
+    assert.deepEqual(
+      summary.labs.map((row) => [row.lab.id, row.status]),
+      [
+        ['l2', 'live'],
+        ['l1', 'idle'],
+      ],
+    );
+    assert.ok(summary.history.some((s) => s.id === 'expired'));
+  });
+
   it('memisahkan sesi berlangsung, akan datang, dan riwayat periode', () => {
     const closed = session('closed', new Date(2026, 10, 24, 9), {
       status: 'closed',

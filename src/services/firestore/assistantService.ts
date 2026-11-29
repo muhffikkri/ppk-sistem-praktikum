@@ -14,8 +14,8 @@ import {
 } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { auth, db, functions } from '../firebase';
+import { openSessionOnServer } from '../sessionServer/openSession';
 import { groupBySession } from './batching';
-import { callableFailureReason } from './callableFailure';
 import { normalizeAttendanceRecord } from './normalize';
 import { logServiceError, logServiceEvent, summarizeIds } from './serviceLog';
 import { validateSessionTimeBlock } from '../../domain/sessionTimeRules';
@@ -577,25 +577,9 @@ export async function cancelSession(
 export async function openSession(
   sessionId: string,
 ): Promise<AsyncActionResult> {
-  try {
-    // Rules tidak bisa memeriksa sesi open lain, jadi pembukaan sesi
-    // divalidasi atomik oleh callable openSession di server.
-    await httpsCallable(functions, 'openSession')({ sessionId });
-    return { ok: true };
-  } catch (e) {
-    const reason = callableFailureReason(e);
-    if (reason) {
-      return {
-        ok: false,
-        reason,
-        message:
-          e instanceof Error && e.message
-            ? e.message
-            : 'Sesi tidak dapat dibuka.',
-      };
-    }
-    return toFailure(e, 'openSession');
-  }
+  // Rules tidak bisa memeriksa sesi open lain, jadi pembukaan sesi
+  // divalidasi atomik oleh server Node lewat POST /openSession.
+  return openSessionOnServer(sessionId);
 }
 
 export async function closeSession(

@@ -232,6 +232,29 @@ export function AssistantScheduleScreen({ navigation }: Props) {
         description={`${sorted.length} sesi praktikum diampu`}
       />
 
+      <View style={styles.actionRow}>
+        <View style={styles.actionButton}>
+          <Button
+            label="Buat sesi"
+            variant="primary"
+            size="sm"
+            icon="add-outline"
+            onPress={() => navigation.navigate('AssistantSessionForm', {})}
+            accessibilityHint="Membuat sesi praktikum baru"
+          />
+        </View>
+        <View style={styles.actionButton}>
+          <Button
+            label="Kelola kelas"
+            variant="soft"
+            size="sm"
+            icon="people-outline"
+            onPress={() => navigation.navigate('AssistantClassList')}
+            accessibilityHint="Mengelola kelas dan peserta praktikum"
+          />
+        </View>
+      </View>
+
       <Button
         label="Lihat kalender"
         variant="outline"
@@ -341,6 +364,8 @@ export function AssistantScheduleScreen({ navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
+  actionRow: { flexDirection: 'row', gap: spacing.sm },
+  actionButton: { flex: 1 },
   section: { gap: spacing.sm },
   sectionHeader: {
     flexDirection: 'row',

@@ -92,23 +92,14 @@ test('openSessionPatch: sesi asprak lain dan sesi non-open tidak menghalangi', (
   }
 });
 
-test('openSessionPatch: buka ulang sesi closed milik sendiri diperbolehkan', () => {
+test('openSessionPatch: sesi closed tidak bisa dibuka ulang', () => {
   const closed = {
     ...scheduled,
     status: 'closed',
     openedAt: new Date(startsAtMs).toISOString(),
     closedAt: new Date(startsAtMs + 5 * 60_000).toISOString(),
   };
-  assert.deepEqual(openSessionPatch(closed, now, [openElsewhere], 'asprak-1'), {
-    error: 'active_session_conflict',
+  assert.deepEqual(openSessionPatch(closed, now), {
+    error: 'invalid_status',
   });
-  assert.deepEqual(
-    openSessionPatch(
-      closed,
-      now,
-      [{ ...openElsewhere, assistantIds: ['asprak-2'] }],
-      'asprak-1',
-    ),
-    { patch: openSessionPatch(closed, now).patch },
-  );
 });

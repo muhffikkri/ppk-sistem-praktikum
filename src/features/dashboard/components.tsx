@@ -7,6 +7,7 @@ import type {
   LabDashboardRow,
   PeriodRange,
 } from '../../domain/labDashboardRules';
+import { isSessionLive } from '../../domain/sessionRules';
 import type { Session } from '../../domain/types';
 import { formatSessionDate, formatTimeRange } from '../../shared/format/date';
 import {
@@ -102,11 +103,13 @@ function sessionMeta(session: Session, withDate: boolean): string {
 export const SessionActivityRow = memo(function SessionActivityRow({
   session,
   withDate = true,
+  nowMs,
 }: {
   session: Session;
   withDate?: boolean;
+  nowMs: number;
 }) {
-  const isLive = session.status === 'open';
+  const isLive = isSessionLive(session, nowMs);
   return (
     <ListRow
       title={`${session.courseName} · ${session.groupName}`}
