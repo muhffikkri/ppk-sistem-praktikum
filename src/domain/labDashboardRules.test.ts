@@ -131,12 +131,7 @@ describe('buildLabDashboard (SRS-4.12, SRS-4.13)', () => {
 
   it('menghitung asprak unik dan lab yang sudah ditugaskan', () => {
     const summary = buildLabDashboard({
-      labs: [
-        lab('l1'),
-        lab('l2'),
-        lab('l3', { isActive: false }),
-        lab('l4'),
-      ],
+      labs: [lab('l1'), lab('l2'), lab('l3', { isActive: false }), lab('l4')],
       classes: [
         cls('a', ['s1'], {
           labId: 'l1',

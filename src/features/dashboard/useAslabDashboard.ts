@@ -39,7 +39,7 @@ export type AslabDashboardViewModel = {
   retry: () => void;
 };
 
-function useCourseIds(): string[] {
+export function useCourseIds(): string[] {
   const { user } = useAuth();
   // Kunci string menjaga referensi array tetap stabil antar-render profil.
   const key = [...(user?.managedCourseIds ?? [])]
