@@ -2,8 +2,8 @@ import type { ReactNode } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -47,10 +47,7 @@ export function ConfirmSheet({
       animationType="slide"
       onRequestClose={onCancel}
     >
-      <KeyboardAvoidingView
-        style={styles.root}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      <KeyboardAvoidingView style={styles.root} behavior="padding">
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Tutup konfirmasi"
@@ -66,11 +63,17 @@ export function ConfirmSheet({
           ]}
         >
           <View style={styles.handle} accessibilityElementsHidden />
-          <Text style={styles.title}>{title}</Text>
-          {description ? (
-            <Text style={styles.description}>{description}</Text>
-          ) : null}
-          {children}
+          <ScrollView
+            bounces={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.body}
+          >
+            <Text style={styles.title}>{title}</Text>
+            {description ? (
+              <Text style={styles.description}>{description}</Text>
+            ) : null}
+            {children}
+          </ScrollView>
           <View style={styles.actions}>
             {cancelLabel ? (
               <View style={styles.actionItem}>
@@ -114,7 +117,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.xl,
     paddingTop: spacing.lg,
     gap: spacing.md,
+    maxHeight: '85%',
   },
+  body: { gap: spacing.md },
   handle: {
     alignSelf: 'center',
     width: 40,
