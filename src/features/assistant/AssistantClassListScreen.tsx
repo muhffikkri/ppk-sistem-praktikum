@@ -27,7 +27,7 @@ export function AssistantClassListScreen({ navigation }: Props) {
     return (
       <Screen withDock={false}>
         <BackButton onPress={goBack} />
-        <SkeletonList variant="row" count={5} label="Memuat kelas…" />
+        <SkeletonList variant="row" count={5} label="Memuat lab…" />
       </Screen>
     );
   }
@@ -36,11 +36,7 @@ export function AssistantClassListScreen({ navigation }: Props) {
     return (
       <Screen withDock={false}>
         <BackButton onPress={goBack} />
-        <ErrorState
-          title="Gagal memuat kelas"
-          message={error}
-          onRetry={retry}
-        />
+        <ErrorState title="Gagal memuat lab" message={error} onRetry={retry} />
       </Screen>
     );
   }
@@ -49,13 +45,13 @@ export function AssistantClassListScreen({ navigation }: Props) {
     <Screen withDock={false}>
       <BackButton onPress={goBack} />
 
-      <Header title="Daftar Kelas" description="Informasi Semua Kelas" />
+      <Header title="Daftar Lab" description="Informasi Semua Lab" />
 
       {classes.length === 0 ? (
         <EmptyState
           icon="people-outline"
-          title="Belum ada kelas"
-          description="Buat kelas pertama untuk mulai menjadwalkan sesi."
+          title="Belum ada Lab"
+          description="Buat Lab pertama untuk mulai menjadwalkan sesi."
         />
       ) : (
         <View style={styles.list}>
@@ -80,7 +76,7 @@ export function AssistantClassListScreen({ navigation }: Props) {
       )}
 
       <Button
-        label="Buat kelas"
+        label="Buat lab"
         icon="add"
         onPress={() => navigation.navigate('AssistantClassForm', {})}
       />

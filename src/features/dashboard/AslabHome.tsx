@@ -175,7 +175,6 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
             <StatCard
               variant="panel"
               value={summary.labCount}
-              suffix={`· ${summary.activeLabCount} aktif`}
               label="Lab dikelola"
             />
             <StatCard
@@ -186,7 +185,7 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
             <StatCard
               variant="panel"
               value={summary.assistantCount}
-              label="Asprak ditugaskan"
+              label="Asprak"
             />
           </StatRow>
           <Text variant="caption" tone="muted" numberOfLines={2}>
