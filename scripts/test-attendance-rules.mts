@@ -544,10 +544,30 @@ const resetLeaveFixtures = async () => {
 await resetLeaveFixtures();
 await signInWithEmailAndPassword(auth, 'budi@rules.test', PASSWORD);
 check(
+  'cek dokumen izin milik sendiri sebelum pengajuan pertama (belum ada)',
+  await attempt(() => getDoc(doc(db, 'leave_requests', 's1_budi'))),
+  'allowed',
+);
+check(
+  'tolak cek dokumen izin milik praktikan lain yang belum ada',
+  await attempt(() => getDoc(doc(db, 'leave_requests', 's1_siti'))),
+  'denied',
+);
+check(
+  'tolak cek dokumen izin tanpa awalan sesi',
+  await attempt(() => getDoc(doc(db, 'leave_requests', '_budi'))),
+  'denied',
+);
+check(
   'izin sesi masih berjalan',
   await attempt(() =>
     setDoc(doc(db, 'leave_requests', 's1_budi'), leaveDoc('s1', 'pending')),
   ),
+  'allowed',
+);
+check(
+  'baca dokumen izin milik sendiri setelah dibuat',
+  await attempt(() => getDoc(doc(db, 'leave_requests', 's1_budi'))),
   'allowed',
 );
 await signOut(auth);

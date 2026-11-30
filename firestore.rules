@@ -377,11 +377,18 @@ service cloud.firestore {
     // 5. Pengajuan Izin & Pemeriksaan Asisten
     match /leave_requests/{leaveId} {
       // Alasan izin bisa berisi data kesehatan: hanya asisten sesi terkait.
+      // Praktikan boleh get dokumen deterministik miliknya walau belum ada
+      // (cek duplikasi sebelum submit izin pertama).
       allow get: if (isAssistant()
+        && resource != null
         && exists(/databases/$(database)/documents/sessions/$(resource.data.sessionId))
         && request.auth.uid
           in sessionData(resource.data.sessionId).assistantIds)
-        || (isStudent() && resource.data.studentId == request.auth.uid);
+        || (isStudent()
+          && ((resource == null
+              && leaveId.matches('^.+_' + request.auth.uid + '$'))
+            || (resource != null
+              && resource.data.studentId == request.auth.uid)));
 
       allow list: if (isAssistant()
         && exists(/databases/$(database)/documents/sessions/$(resource.data.sessionId))
