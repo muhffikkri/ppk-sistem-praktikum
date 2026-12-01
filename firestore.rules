@@ -46,13 +46,13 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/sessions/$(sessionId)).data;
     }
 
-    // Edit hanya untuk sesi scheduled: lab/class tidak boleh berubah saat open.
+    // Klien hanya menyalin data kelas ke sesi terjadwal (roster, nama). Waktu,
+    // lab, dan kelas sesi diubah worker yang memeriksa bentrok (asumsi 16–17).
     function validSessionEdit() {
       return resource.data.status == 'scheduled'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'classId', 'courseName', 'groupName', 'participantIds', 'assistantIds',
-          'title', 'lab', 'labId', 'startsAt', 'endsAt', 'startsAtMs', 'endsAtMs',
-          'updatedAt', 'courseCode'
+          'courseName', 'groupName', 'participantIds', 'assistantIds',
+          'title', 'updatedAt', 'courseCode'
         ])
         && request.resource.data.startsAt is string
         && request.resource.data.endsAt is string
@@ -88,8 +88,12 @@ service cloud.firestore {
         resource.data.status == 'scheduled'
         && request.resource.data.status == 'cancelled'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'status', 'cancelledAt'
+          'status', 'cancelledAt', 'cancelReason'
         ])
+        // Pembatalan wajib beralasan (asumsi 18).
+        && request.resource.data.cancelReason is string
+        && request.resource.data.cancelReason.size() > 0
+        && request.resource.data.cancelReason.size() <= 300
       );
     }
 
@@ -236,20 +240,9 @@ service cloud.firestore {
         || (isStudent() && request.auth.uid in resource.data.participantIds)
         || isAslab();
 
-      allow create: if isAssistant()
-        && request.resource.data.createdBy == request.auth.uid
-        && request.resource.data.status == 'scheduled'
-        && request.resource.data.openedAt == null
-        && request.resource.data.closedAt == null
-        && request.resource.data.startsAt is string
-        && request.resource.data.endsAt is string
-        && request.resource.data.startsAtMs is int
-        && request.resource.data.endsAtMs is int
-        && request.resource.data.endsAtMs > request.resource.data.startsAtMs
-        // Toleransi disalin worker dari kelas saat sesi dibuka, bukan dari klien.
-        && !('toleranceMinutes' in request.resource.data)
-        && validSessionLab(request.resource.data)
-        && request.auth.uid in request.resource.data.assistantIds;
+      // Sesi dibuat worker dari pola mingguan atau sebagai pengganti, setelah
+      // cek bentrok lab, Asprak, kelas, dan Praktikan (asumsi 15–16, 19).
+      allow create: if false;
 
       // Aslab boleh memperbarui sesi terjadwal kelas mana pun (mis. roster saat
       // penempatan praktikan), Asprak hanya sesi yang ia pegang.
@@ -279,21 +272,8 @@ service cloud.firestore {
       allow get: if isAssistant();
       allow list: if false;
 
-      allow create: if isAssistant()
-        && request.resource.data.keys().hasOnly([
-          'labId', 'hourMs', 'sessionId', 'courseName', 'groupName', 'createdBy'
-        ])
-        && request.resource.data.createdBy == request.auth.uid
-        && request.resource.data.labId is string
-        && request.resource.data.hourMs is int
-        && request.resource.data.hourMs % 3600000 == 0
-        && slotId == request.resource.data.labId + '_' + string(request.resource.data.hourMs)
-        && request.resource.data.sessionId is string
-        && slotSessionAfter(request.resource.data).get('labId', null) == request.resource.data.labId
-        && slotSessionAfter(request.resource.data).status == 'scheduled'
-        && request.auth.uid in slotSessionAfter(request.resource.data).assistantIds
-        && slotSessionAfter(request.resource.data).startsAtMs < request.resource.data.hourMs + 3600000
-        && request.resource.data.hourMs < slotSessionAfter(request.resource.data).endsAtMs;
+      // Slot hanya warisan sesi lama; bentrok kini diperiksa worker.
+      allow create: if false;
 
       allow update: if false;
 
