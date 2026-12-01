@@ -31,6 +31,7 @@ export type RootStackParamList = {
   AssistantLabList: undefined;
   AssistantLabForm: { labId?: string };
   AslabLabImport: undefined;
+  AslabInviteAssistants: undefined;
   AslabAttendanceRoster: { sessionId: string };
   StudentFineList: undefined;
   StudentFineDetail: { fineId: string };

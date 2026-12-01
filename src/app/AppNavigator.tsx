@@ -262,6 +262,11 @@ const AslabLabImportScreen = lazyScreen<'AslabLabImport'>(
   'AslabLabImportScreen',
   'Memuat laboratorium…',
 );
+const AslabInviteAssistantsScreen = lazyScreen<'AslabInviteAssistants'>(
+  () => import('../features/dashboard/AslabInviteAssistantsScreen'),
+  'AslabInviteAssistantsScreen',
+  'Memuat undangan…',
+);
 const AslabAttendanceRosterScreen = lazyScreen<'AslabAttendanceRoster'>(
   () => import('../features/dashboard/AslabAttendanceRosterScreen'),
   'AslabAttendanceRosterScreen',
@@ -470,6 +475,10 @@ export function AppNavigator() {
                         component={AslabLabImportScreen}
                       />
                       <Stack.Screen
+                        name="AslabInviteAssistants"
+                        component={AslabInviteAssistantsScreen}
+                      />
+                      <Stack.Screen
                         name="AslabAttendanceRoster"
                         component={AslabAttendanceRosterScreen}
                         options={{ headerShown: false }}
@@ -513,14 +522,14 @@ export function AppNavigator() {
                   fab={
                     actorRole === 'praktikan'
                       ? {
-                        glyph: 'qr-code',
-                        label: 'Scan presensi',
-                        onPress: () => {
-                          navigation.navigate('BarcodeScan', {
-                            fromDock: true,
-                          });
-                        },
-                      }
+                          glyph: 'qr-code',
+                          label: 'Scan presensi',
+                          onPress: () => {
+                            navigation.navigate('BarcodeScan', {
+                              fromDock: true,
+                            });
+                          },
+                        }
                       : undefined
                   }
                 />

@@ -169,6 +169,13 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
         onPress: () => navigation.navigate('AslabLabImport'),
       },
       {
+        key: 'invite',
+        icon: 'person-add-outline',
+        label: 'Undang Asprak',
+        tone: 'blue',
+        onPress: () => navigation.navigate('AslabInviteAssistants'),
+      },
+      {
         key: 'map',
         icon: 'map-outline',
         label: 'Peta Lab',
