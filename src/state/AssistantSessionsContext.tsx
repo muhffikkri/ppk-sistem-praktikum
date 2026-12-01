@@ -14,7 +14,6 @@ import {
   createClass,
   updateClass,
   deleteClass,
-  placeStudentInClass,
   removeParticipant,
   cancelSession,
   openSession,
@@ -43,6 +42,11 @@ import {
   rescheduleSession,
   type MeetingInput,
 } from '../services/sessionServer/scheduleActions';
+import {
+  placeStudents,
+  type PlacementRequest,
+  type PlacementResult,
+} from '../services/sessionServer/enrollment';
 import { useAuth } from './AuthContext';
 
 const unauthenticated = (): {
@@ -94,10 +98,10 @@ export type AssistantSessionsViewModel = {
     sessionId: string,
     reason: string,
   ) => Promise<AsyncActionResult>;
-  placeStudentInClass: (
+  placeStudents: (
     classId: string,
-    identifier: string,
-  ) => Promise<AsyncActionResult>;
+    request: PlacementRequest,
+  ) => Promise<AsyncActionResult<PlacementResult>>;
   removeParticipant: (
     classId: string,
     studentUid: string,
@@ -447,9 +451,9 @@ export const AssistantSessionsProvider = ({
         enabled
           ? cancelSession(sessionId, reason)
           : Promise.resolve(forbidden()),
-      placeStudentInClass: (classId: string, identifier: string) =>
+      placeStudents: (classId: string, request: PlacementRequest) =>
         enabled
-          ? placeStudentInClass(classId, identifier)
+          ? placeStudents(classId, request)
           : Promise.resolve(forbidden()),
       removeParticipant: (classId: string, studentUid: string) =>
         enabled
