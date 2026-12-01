@@ -235,7 +235,6 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
         <ErrorState
           title="Gagal memuat dashboard"
           message={vm.error}
-          hint="Periksa koneksi internet lalu coba lagi."
           onRetry={vm.retry}
         />
       </Screen>
