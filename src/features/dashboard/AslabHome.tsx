@@ -95,6 +95,13 @@ const ATTENTION_META: Record<
   },
 };
 
+const SESSION_HINT: Partial<Record<LabDashboardAttentionKey, string>> = {
+  session_without_lab: 'Membuka sesi untuk ditentukan labnya',
+  expired_open: 'Membuka sesi untuk ditutup',
+  missed: 'Membuka sesi untuk dibuatkan pengganti',
+  overlap: 'Membuka salah satu sesi yang bentrok',
+};
+
 /** Nama mata kuliah dari seluruh kelas: Aslab mengelola semuanya. */
 function courseNamesOf(dashboardClasses: PracticalClass[]): string[] {
   return Array.from(
@@ -145,7 +152,7 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
       navigation.navigate('AssistantSessionDetail', { sessionId }),
     [navigation],
   );
-  // Sesi terlewat dibuka langsung karena pengganti dibuat dari detail sesi.
+  // Masalah sesi diperbaiki dari detail sesinya (tutup, geser, atau buat pengganti).
   const openAttention = (item: LabDashboardAttention) => {
     if (item.sessionId) openSession(item.sessionId);
     else navigation.navigate('AssistantClassList');
@@ -343,7 +350,7 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
                     accessibilityLabel={`${item.label}, ${item.count}`}
                     accessibilityHint={
                       item.sessionId
-                        ? 'Membuka sesi untuk dibuatkan pengganti'
+                        ? SESSION_HINT[item.key]
                         : 'Membuka daftar kelas'
                     }
                     style={styles.attentionCard}

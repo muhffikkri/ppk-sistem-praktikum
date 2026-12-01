@@ -2,6 +2,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { StyleSheet, View } from 'react-native';
 
 import type { RootStackParamList } from '../../app/navigation';
+import type { SessionStatus } from '../../domain/types';
 import {
   canRequestLeave,
   isLeaveBlockingCheckIn,
@@ -24,10 +25,12 @@ import { formatClock, formatSessionDate, formatTimeRange } from './formatters';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'StudentSessionDetail'>;
 
-const STATUS_LABEL: Record<string, string> = {
+const STATUS_LABEL: Record<SessionStatus, string> = {
   open: 'Dibuka',
   scheduled: 'Terjadwal',
   closed: 'Ditutup',
+  cancelled: 'Dibatalkan',
+  missed: 'Terlewat',
 };
 
 export function StudentSessionDetailScreen({ route, navigation }: Props) {
@@ -112,7 +115,7 @@ export function StudentSessionDetailScreen({ route, navigation }: Props) {
                   variant="captionStrong"
                   tone={isOpen ? 'violet' : 'muted'}
                 >
-                  {STATUS_LABEL[session.status] ?? session.status}
+                  {STATUS_LABEL[session.status]}
                 </Text>
               </View>
             </View>
@@ -148,7 +151,7 @@ export function StudentSessionDetailScreen({ route, navigation }: Props) {
                 ? 'Izin Disetujui'
                 : isOpen
                   ? 'Scan QR Presensi'
-                  : `Sesi ${STATUS_LABEL[session.status] ?? session.status}`
+                  : `Sesi ${STATUS_LABEL[session.status]}`
             }
             variant="primary"
             disabled={!isOpen || leaveApproved}

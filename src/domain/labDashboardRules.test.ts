@@ -161,7 +161,6 @@ describe('buildLabDashboard (SRS-4.12, SRS-4.13)', () => {
 
     assert.equal(summary.assistantCount, 3);
     assert.equal(summary.assignedLabCount, 2);
-
   });
 
   it('menandai sesi tanpa lab, belum ditutup, lab kosong, dan jadwal bentrok', () => {
@@ -194,16 +193,17 @@ describe('buildLabDashboard (SRS-4.12, SRS-4.13)', () => {
       now: NOW,
     });
 
-
     assert.equal(attentionCount(summary, 'session_without_lab'), 1);
     assert.equal(attentionCount(summary, 'expired_open'), 1);
     assert.equal(attentionCount(summary, 'missed'), 1);
     assert.equal(attentionCount(summary, 'overlap'), 1);
-    // Entri terlewat membuka sesi yang belum punya pengganti.
-    assert.equal(
-      summary.attention.find((entry) => entry.key === 'missed')?.sessionId,
-      'missed',
-    );
+    // Tiap entri sesi membuka sesi yang perlu diperbaiki.
+    const sessionIdOf = (key: string) =>
+      summary.attention.find((entry) => entry.key === key)?.sessionId;
+    assert.equal(sessionIdOf('missed'), 'missed');
+    assert.equal(sessionIdOf('session_without_lab'), 'no-lab');
+    assert.equal(sessionIdOf('expired_open'), 'expired');
+    assert.equal(sessionIdOf('overlap'), 'first');
   });
 
   it('menandai kelas tanpa Asprak, tanpa praktikan, dan tanpa lab', () => {
