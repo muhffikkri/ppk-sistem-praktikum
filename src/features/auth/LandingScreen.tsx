@@ -141,17 +141,18 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     flexGrow: 1,
-    justifyContent: 'space-between',
+    // Seluruh isi dikelompokkan di tengah layar, seperti landing sebelumnya.
+    justifyContent: 'center',
     paddingHorizontal: spacing['2xl'],
     gap: spacing['3xl'],
   },
-  hero: { gap: spacing.md },
+  hero: { alignItems: 'center', gap: spacing.md },
   wordmark: {
     ...typography.displayLanding,
     includeFontPadding: false,
   },
-  lead: { maxWidth: 300 },
-  features: { gap: spacing.md, marginTop: spacing.xl },
+  lead: { maxWidth: 300, textAlign: 'center' },
+  features: { gap: spacing.md, marginTop: spacing.lg },
   featureRow: {
     flexDirection: 'row',
     alignItems: 'center',
