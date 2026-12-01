@@ -7,6 +7,7 @@ import { openDockTab } from '../../app/openDockTab';
 import type { RootStackParamList } from '../../app/navigation';
 import type {
   DashboardPeriod,
+  LabDashboardAttention,
   LabDashboardAttentionKey,
 } from '../../domain/labDashboardRules';
 import type { PracticalClass } from '../../domain/types';
@@ -144,6 +145,11 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
       navigation.navigate('AssistantSessionDetail', { sessionId }),
     [navigation],
   );
+  // Sesi terlewat dibuka langsung karena pengganti dibuat dari detail sesi.
+  const openAttention = (item: LabDashboardAttention) => {
+    if (item.sessionId) openSession(item.sessionId);
+    else navigation.navigate('AssistantClassList');
+  };
 
   const quickActions = useMemo<QuickAction[]>(
     () => [
@@ -333,9 +339,13 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
                   <Card
                     key={item.key}
                     variant="panel"
-                    onPress={() => navigation.navigate('AssistantClassList')}
+                    onPress={() => openAttention(item)}
                     accessibilityLabel={`${item.label}, ${item.count}`}
-                    accessibilityHint="Membuka daftar kelas"
+                    accessibilityHint={
+                      item.sessionId
+                        ? 'Membuka sesi untuk dibuatkan pengganti'
+                        : 'Membuka daftar kelas'
+                    }
                     style={styles.attentionCard}
                   >
                     <View
