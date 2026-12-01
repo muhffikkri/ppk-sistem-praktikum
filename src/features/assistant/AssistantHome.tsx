@@ -421,12 +421,12 @@ export function AssistantHome({ navigation }: { navigation: Nav }) {
           <EmptyState
             icon="calendar-outline"
             title="Belum ada sesi"
-            description="Buat sesi praktikum dari kelas yang kamu kelola."
+            description="Jadwal kelasmu dibuat Aslab lewat pola mingguan."
             action={
               <Button
-                label="Buat sesi"
+                label="Lihat kelas"
                 variant="primary"
-                onPress={() => navigation.navigate('AssistantSessionForm', {})}
+                onPress={() => navigation.navigate('AssistantClassList')}
               />
             }
           />
@@ -436,10 +436,10 @@ export function AssistantHome({ navigation }: { navigation: Nav }) {
           <View style={styles.quickGrid}>
             <View style={styles.quickRow}>
               <QuickAction
-                icon="add-circle-outline"
-                label="Buat Sesi"
+                icon="calendar-outline"
+                label="Semua Sesi"
                 tone="lime"
-                onPress={() => navigation.navigate('AssistantSessionForm', {})}
+                onPress={() => navigation.navigate('AssistantAllSessions')}
               />
               <QuickAction
                 icon="school-outline"
