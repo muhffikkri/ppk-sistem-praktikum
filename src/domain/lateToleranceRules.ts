@@ -1,7 +1,11 @@
 import type { PunctualityStatus, Session } from './types';
 
-/** Durasi toleransi keterlambatan standar (menit) jika tidak ditentukan spesifik pada sesi/lab. */
+/** Toleransi kelas default (menit) bila Aslab belum mengaturnya. */
 export const DEFAULT_TOLERANCE_MINUTES = 15;
+/** Batas atas toleransi yang boleh diatur Aslab per kelas (proses bisnis asumsi 25). */
+export const MAX_TOLERANCE_MINUTES = 30;
+
+const MINUTE_MS = 60 * 1000;
 
 export type PunctualityEvaluation = {
   isLate: boolean;
@@ -10,59 +14,54 @@ export type PunctualityEvaluation = {
   minutesLate: number;
 };
 
-/**
- * Menghitung batas akhir toleransi presensi tepat waktu (SRS-4.10).
- * Batas toleransi = startsAt terjadwal + durasi toleransi (menit).
- * Jam buka sesi (openedAt) TIDAK mempengaruhi batas waktu toleransi.
- */
-export function calculateToleranceDeadline(
-  startsAtIso: string,
-  toleranceMinutes: number = DEFAULT_TOLERANCE_MINUTES,
-): string {
-  const startTime = new Date(startsAtIso).getTime();
-  const toleranceMs = Math.max(0, toleranceMinutes) * 60 * 1000;
-  return new Date(startTime + toleranceMs).toISOString();
+/** Toleransi yang sah: bilangan bulat 0–30. Nilai lain (data lama/rusak) jadi default. */
+export function normalizeToleranceMinutes(value: unknown): number {
+  return Number.isInteger(value) &&
+    (value as number) >= 0 &&
+    (value as number) <= MAX_TOLERANCE_MINUTES
+    ? (value as number)
+    : DEFAULT_TOLERANCE_MINUTES;
 }
 
 /**
- * Menilai ketepatan waktu presensi praktikan terhadap batas toleransi sesi (SRS-4.10).
- * - Presensi sebelum atau tepat di batas: 'ontime' (tepat waktu).
- * - Presensi setelah batas: 'late' (terlambat).
- * - Menghitung jumlah menit keterlambatan (dibulatkan ke atas bila melewati batas).
+ * Batas tepat waktu = (yang lebih akhir antara jam jadwal dan jam sesi dibuka)
+ * + toleransi (proses bisnis asumsi 26). Membuka lebih awal tidak memperpendek
+ * batas; membuka terlambat menggesernya.
  */
-export function evaluateAttendancePunctuality(
-  session: Pick<Session, 'startsAt' | 'toleranceMinutes'>,
-  checkedInAtIso: string,
-  overrideToleranceMinutes?: number,
-): PunctualityEvaluation {
-  const toleranceMinutes =
-    overrideToleranceMinutes ??
-    session.toleranceMinutes ??
-    DEFAULT_TOLERANCE_MINUTES;
+export function calculateToleranceDeadline(
+  startsAtIso: string,
+  openedAtIso: string | null | undefined,
+  toleranceMinutes: number,
+): string {
+  const startsMs = Date.parse(startsAtIso);
+  const openedMs = openedAtIso ? Date.parse(openedAtIso) : Number.NaN;
+  const baseMs = Number.isFinite(openedMs)
+    ? Math.max(startsMs, openedMs)
+    : startsMs;
+  return new Date(
+    baseMs + normalizeToleranceMinutes(toleranceMinutes) * MINUTE_MS,
+  ).toISOString();
+}
 
+/** Menilai absen terhadap batas tepat waktu sesi; menit terlambat dibulatkan ke atas. */
+export function evaluateAttendancePunctuality(
+  session: Pick<Session, 'startsAt' | 'openedAt' | 'toleranceMinutes'>,
+  checkedInAtIso: string,
+): PunctualityEvaluation {
   const deadlineIso = calculateToleranceDeadline(
     session.startsAt,
-    toleranceMinutes,
+    session.openedAt,
+    normalizeToleranceMinutes(session.toleranceMinutes),
   );
-  const deadlineTime = new Date(deadlineIso).getTime();
-  const checkInTime = new Date(checkedInAtIso).getTime();
+  const lateMs = Date.parse(checkedInAtIso) - Date.parse(deadlineIso);
 
-  if (checkInTime <= deadlineTime) {
-    return {
-      isLate: false,
-      status: 'ontime',
-      deadlineIso,
-      minutesLate: 0,
-    };
+  if (lateMs <= 0) {
+    return { isLate: false, status: 'ontime', deadlineIso, minutesLate: 0 };
   }
-
-  const diffMs = checkInTime - deadlineTime;
-  const minutesLate = Math.max(1, Math.ceil(diffMs / (60 * 1000)));
-
   return {
     isLate: true,
     status: 'late',
     deadlineIso,
-    minutesLate,
+    minutesLate: Math.max(1, Math.ceil(lateMs / MINUTE_MS)),
   };
 }

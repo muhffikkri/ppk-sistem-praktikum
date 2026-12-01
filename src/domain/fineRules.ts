@@ -35,6 +35,7 @@ export function evaluateFineCreationRule(params: {
     | 'groupName'
     | 'labId'
     | 'startsAt'
+    | 'openedAt'
     | 'toleranceMinutes'
   >;
   attendance: AttendanceRecord;

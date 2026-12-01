@@ -127,11 +127,13 @@ export function useSessionRosterRecap(sessionId: string) {
         attendees,
         leaves: leaveRequests.filter((l) => l.sessionId === sessionId),
         sessionStartsAt: session?.startsAt,
+        sessionOpenedAt: session?.openedAt,
         toleranceMinutes: session?.toleranceMinutes,
       }),
     [
       session?.participantIds,
       session?.startsAt,
+      session?.openedAt,
       session?.toleranceMinutes,
       attendees,
       leaveRequests,
