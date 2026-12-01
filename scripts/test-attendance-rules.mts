@@ -619,7 +619,7 @@ await resetLeaveFixtures();
 await adminDb.doc('leave_requests/s1_budi').set(leaveDoc('s1', 'rejected'));
 await signInWithEmailAndPassword(auth, 'budi@rules.test', PASSWORD);
 check(
-  'pengajuan ulang izin yang ditolak',
+  'pengajuan ulang izin yang ditolak ditolak',
   await attempt(() =>
     updateDoc(doc(db, 'leave_requests', 's1_budi'), {
       reason: 'Izin baru',
@@ -632,7 +632,14 @@ check(
       studentNim: '12345678',
     }),
   ),
-  'allowed',
+  'denied',
+);
+check(
+  'menimpa izin yang ditolak dengan pengajuan baru ditolak',
+  await attempt(() =>
+    setDoc(doc(db, 'leave_requests', 's1_budi'), leaveDoc('s1', 'pending')),
+  ),
+  'denied',
 );
 await signOut(auth);
 

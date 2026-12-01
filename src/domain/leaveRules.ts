@@ -22,8 +22,8 @@ export function isLeaveBlockingCheckIn(
 }
 
 /**
- * Pengajuan izin baru hanya tersedia bila sesi masih memungkinkan, praktikan
- * belum hadir, dan belum ada izin aktif (pending/approved) untuk sesi itu.
+ * Pengajuan izin hanya tersedia bila sesi masih memungkinkan, praktikan belum
+ * hadir, dan belum ada izin untuk sesi itu. Izin ditolak bersifat final.
  */
 export function canRequestLeave(
   session: Session | undefined,
@@ -31,6 +31,5 @@ export function canRequestLeave(
   leave: LeaveRequest | undefined,
   nowMs: number = Date.now(),
 ): boolean {
-  const activeLeave = leave && leave.status !== 'rejected' ? leave : undefined;
-  return canSubmitLeave(session, nowMs) && !attendance && !activeLeave;
+  return canSubmitLeave(session, nowMs) && !attendance && !leave;
 }

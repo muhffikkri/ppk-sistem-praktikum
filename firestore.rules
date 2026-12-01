@@ -423,26 +423,9 @@ service cloud.firestore {
         && request.auth.uid in sessionData(request.resource.data.sessionId).participantIds
         && !exists(/databases/$(database)/documents/attendance/$(leaveId));
 
+      // Izin ditolak bersifat final: praktikan tidak bisa mengajukan ulang.
       allow update: if isSignedIn() && (
-        // Pengajuan ulang setelah ditolak oleh praktikan yang bersangkutan.
         (
-          isStudent()
-          && request.auth.uid == resource.data.studentId
-          && resource.data.status == 'rejected'
-          && request.resource.data.status == 'pending'
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'reason', 'aiPrediction', 'status', 'decisionNote', 'reviewedBy',
-            'reviewedAt', 'createdAt', 'studentNim'
-          ])
-          && request.resource.data.reason is string
-          && request.resource.data.reason.size() > 0
-          && request.resource.data.reviewedBy == null
-          && request.resource.data.reviewedAt == null
-          && validStudentNim(request.resource.data)
-          && sessionData(resource.data.sessionId).status in ['scheduled', 'open']
-          && withinLeaveWindow(sessionData(resource.data.sessionId))
-          && !exists(/databases/$(database)/documents/attendance/$(leaveId))
-        ) || (
           // Keputusan asisten; izin tidak boleh disetujui bila presensi ada.
           isAssistant()
           && resource.data.status == 'pending'

@@ -68,9 +68,10 @@ test('isLeaveBlockingCheckIn: hanya izin approved yang memblokir presensi', () =
   assert.equal(isLeaveBlockingCheckIn(undefined), false);
 });
 
-test('canRequestLeave: sesi eligible tanpa kehadiran dan izin aktif', () => {
+test('canRequestLeave: sesi eligible tanpa kehadiran dan izin sebelumnya', () => {
   assert.equal(canRequestLeave(base, undefined, undefined, now), true);
-  assert.equal(canRequestLeave(base, undefined, leave('rejected'), now), true);
+  // Izin ditolak bersifat final: tidak bisa diajukan ulang untuk sesi yang sama.
+  assert.equal(canRequestLeave(base, undefined, leave('rejected'), now), false);
   assert.equal(canRequestLeave(base, undefined, leave('pending'), now), false);
   assert.equal(canRequestLeave(base, undefined, leave('approved'), now), false);
   assert.equal(canRequestLeave(base, attendance, undefined, now), false);

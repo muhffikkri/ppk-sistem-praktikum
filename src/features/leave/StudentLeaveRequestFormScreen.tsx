@@ -87,7 +87,8 @@ function LeaveRequestForm({ route, navigation }: FormProps) {
     }
   }
   const existing = vm.getLeaveForSession(route.params.sessionId);
-  const duplicate = existing && existing.status !== 'rejected';
+  const duplicate = existing !== undefined;
+  const rejected = existing?.status === 'rejected';
   const attendance = getAttendanceForSession(route.params.sessionId);
   const canLeave = canRequestLeave(session ?? undefined, attendance, existing);
   const eligible =
@@ -159,8 +160,12 @@ function LeaveRequestForm({ route, navigation }: FormProps) {
               {duplicate ? (
                 <Banner
                   tone="warning"
-                  title="Pengajuan sudah ada"
-                  message="Anda sudah memiliki izin menunggu atau diterima untuk sesi ini."
+                  title={rejected ? 'Izin sudah ditolak' : 'Pengajuan sudah ada'}
+                  message={
+                    rejected
+                      ? 'Keputusan Asprak bersifat final, jadi izin untuk sesi ini tidak bisa diajukan ulang.'
+                      : 'Anda sudah memiliki izin menunggu atau diterima untuk sesi ini.'
+                  }
                 />
               ) : null}
               <TextField
