@@ -148,7 +148,9 @@ export function AssistantScheduleScreen({ navigation }: Props) {
   );
 
   const statuses: Session['status'][] =
-    filter === 'all' ? ['open', 'scheduled', 'missed', 'closed', 'cancelled'] : [filter];
+    filter === 'all'
+      ? ['open', 'scheduled', 'missed', 'closed', 'cancelled']
+      : [filter];
   const groups = statuses
     .map((status) => ({
       status,
@@ -306,7 +308,8 @@ const styles = StyleSheet.create({
   actionButton: { flex: 1 },
   section: { gap: spacing.sm },
   list: { gap: spacing.sm },
-  card: { gap: spacing.xs },
+  // Card dasar tidak berpadding; tanpa ini teks menempel ke tepi kartu.
+  card: { gap: spacing.xs, padding: spacing.md },
   cardHeaderRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
