@@ -11,7 +11,7 @@ import { sessionsOverlap } from './labSlotRules';
 import { isSessionLive } from './sessionRules';
 import type { PracticalClass, Session } from './types';
 
-export type DashboardPeriod = 'day' | 'week' | 'month';
+export type DashboardPeriod = 'all' | 'day' | 'week' | 'month';
 
 /** Rentang setengah terbuka `[start, end)`. */
 export type PeriodRange = { start: Date; end: Date };
@@ -30,10 +30,12 @@ export type LabDashboardRow = {
 };
 
 export type LabDashboardAttentionKey =
-  | 'lab_without_assistant'
-  | 'lab_without_participant'
+  | 'class_without_asprak'
+  | 'class_without_participant'
+  | 'class_without_lab'
   | 'session_without_lab'
   | 'expired_open'
+  | 'missed'
   | 'overlap';
 
 export type LabDashboardAttention = {
@@ -86,6 +88,13 @@ export function periodRange(
   offset = 0,
   now: Date = new Date(),
 ): PeriodRange {
+  if (period === 'all') {
+    return {
+      start: new Date(2000, 0, 1),
+      end: new Date(2100, 0, 1),
+    };
+  }
+
   const y = now.getFullYear();
   const m = now.getMonth();
   const d = now.getDate();
@@ -204,32 +213,36 @@ function countOverlaps(sessions: readonly Session[]): number {
 }
 
 function buildAttention({
-  activeLabs,
-  assistantsByLab,
-  participantsByLab,
+  classes,
   sessionWithoutLabCount,
   expiredOpenCount,
+  missedCount,
   overlapCount,
 }: {
-  activeLabs: readonly Lab[];
-  assistantsByLab: Map<string, Set<string>>;
-  participantsByLab: Map<string, Set<string>>;
+  classes: readonly PracticalClass[];
   sessionWithoutLabCount: number;
   expiredOpenCount: number;
+  missedCount: number;
   overlapCount: number;
 }): LabDashboardAttention[] {
   const entries: LabDashboardAttention[] = [
     {
-      key: 'lab_without_assistant',
-      label: 'Lab tanpa asprak',
-      count: activeLabs.filter((lab) => !assistantsByLab.get(lab.id)?.size)
-        .length,
+      key: 'class_without_asprak',
+      label: 'Kelas tanpa Asprak',
+      // assistantIds juga memuat Aslab pembuat kelas; yang dihitung hanya Asprak.
+      count: classes.filter(
+        (cls) => !cls.assistantIds.some((uid) => uid !== cls.createdBy),
+      ).length,
     },
     {
-      key: 'lab_without_participant',
-      label: 'Lab tanpa praktikan',
-      count: activeLabs.filter((lab) => !participantsByLab.get(lab.id)?.size)
-        .length,
+      key: 'class_without_participant',
+      label: 'Kelas tanpa praktikan',
+      count: classes.filter((cls) => cls.participantIds.length === 0).length,
+    },
+    {
+      key: 'class_without_lab',
+      label: 'Kelas tanpa lab',
+      count: classes.filter((cls) => !cls.labId).length,
     },
     {
       key: 'session_without_lab',
@@ -240,6 +253,11 @@ function buildAttention({
       key: 'expired_open',
       label: 'Sesi belum ditutup',
       count: expiredOpenCount,
+    },
+    {
+      key: 'missed',
+      label: 'Sesi terlewat, perlu pengganti',
+      count: missedCount,
     },
     { key: 'overlap', label: 'Jadwal bentrok', count: overlapCount },
   ];
@@ -263,7 +281,9 @@ export function buildLabDashboard({
   }
 
   const inPeriod = sessions.filter((s) => isWithinRange(s.startsAt, range));
-  const heldInPeriod = inPeriod.filter((s) => s.status !== 'cancelled');
+  const heldInPeriod = inPeriod.filter(
+    (s) => s.status !== 'cancelled' && s.status !== 'missed',
+  );
   const classById = new Map(classes.map((cls) => [cls.id, cls]));
   const periodParticipants = new Set<string>();
   for (const session of heldInPeriod) {
@@ -320,10 +340,6 @@ export function buildLabDashboard({
     ...(cls?.assistantIds ?? []),
     ...(session?.assistantIds ?? []),
   ]);
-  const participantsByLab = idsByLab(sessions, classes, (session, cls) => [
-    ...(cls?.participantIds ?? []),
-    ...(session?.participantIds ?? []),
-  ]);
   const sessionWithoutLabCount = sessions.filter(
     (session) =>
       session.status !== 'cancelled' &&
@@ -345,11 +361,12 @@ export function buildLabDashboard({
     periodSessionCount: heldInPeriod.length,
     periodParticipantCount: periodParticipants.size,
     attention: buildAttention({
-      activeLabs,
-      assistantsByLab,
-      participantsByLab,
+      classes,
       sessionWithoutLabCount,
       expiredOpenCount,
+      missedCount: sessions.filter(
+        (s) => s.status === 'missed' && !s.replacementSessionId,
+      ).length,
       overlapCount: countOverlaps(sessions),
     }),
     labs: rows,

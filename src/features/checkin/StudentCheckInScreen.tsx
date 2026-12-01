@@ -194,10 +194,10 @@ export function StudentCheckInScreen({ route, navigation }: Props) {
           <Button
             label={
               submitting
-                ? 'Memproses presensi…'
+                ? 'Memproses absen…'
                 : leaveApproved
                   ? 'Izin disetujui'
-                  : 'Presensi sekarang'
+                  : 'Absen sekarang'
             }
             variant="primary"
             loading={submitting}

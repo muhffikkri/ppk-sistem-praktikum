@@ -82,26 +82,30 @@ export function Button({
   onPressOut,
   ...pressableProps
 }: ButtonProps) {
-  const isDisabled = disabled || loading;
-  const color = disabled ? colors.inkMuted : contentColor[variant];
+  const isDisabled = Boolean(disabled) || loading;
+  const showDisabledLook = Boolean(disabled) && !loading;
+  const color = showDisabledLook ? colors.inkMuted : contentColor[variant];
   const { progress, scaleStyle, handlers } = usePressFeedback({
     onPressIn,
     onPressOut,
   });
   const [rest, pressedFill] = fillColor[variant];
-  // Disabled buttons keep the static disabled fill.
-  const animateFill = !isDisabled;
-  const fillStyle = useAnimatedStyle(() =>
-    animateFill
-      ? {
-          backgroundColor: interpolateColor(
-            progress.get(),
-            [0, 1],
-            [rest, pressedFill],
-          ),
-        }
-      : {},
-  );
+  // Disabled buttons show static disabled fill; loading keeps variant contrast.
+  const fillStyle = useAnimatedStyle(() => {
+    if (showDisabledLook) {
+      return { backgroundColor: colors.disabled };
+    }
+    if (loading) {
+      return { backgroundColor: rest };
+    }
+    return {
+      backgroundColor: interpolateColor(
+        progress.get(),
+        [0, 1],
+        [rest, pressedFill],
+      ),
+    };
+  });
   const pressShadowStyle = usePressShadow(progress, shadow.card);
 
   return (
@@ -118,7 +122,7 @@ export function Button({
         styles[size],
         iconOnly && styles.iconOnly,
         styles[variant],
-        disabled && styles.disabled,
+        showDisabledLook && styles.disabled,
         fillStyle,
         pressShadowStyle,
         scaleStyle,
@@ -137,7 +141,7 @@ export function Button({
         {!iconOnly && (
           <Text
             variant={size === 'sm' ? 'label' : 'bodyStrong'}
-            tone={disabled ? 'muted' : labelTone[variant]}
+            tone={showDisabledLook ? 'muted' : labelTone[variant]}
             numberOfLines={1}
             style={styles.label}
           >

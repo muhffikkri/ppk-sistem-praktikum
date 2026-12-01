@@ -69,13 +69,21 @@ function LeaveRequestsSubscription({
   // listens to instead of opening a second sessions listener.
   const assistant = useAssistantSessionsViewModel();
   const isAssistant = isAssistantRole(user?.role);
+  const needsLeaveSubscription =
+    Boolean(user) && user?.role !== 'lab_assistant';
   const assistantSessionKey = isAssistant
     ? assistant.sessions.map((s) => s.id).join(',')
     : '';
   const assistantSessionsReady = !isAssistant || !assistant.loading;
 
   useEffect(() => {
-    if (!user || !assistantSessionsReady) return;
+    if (!user || !needsLeaveSubscription) {
+      setRequests([]);
+      setLoading(false);
+      setError(null);
+      return;
+    }
+    if (!assistantSessionsReady) return;
     let active = true;
     const fail = (cause: unknown) => {
       if (active) {
@@ -108,7 +116,14 @@ function LeaveRequestsSubscription({
       active = false;
       stop?.();
     };
-  }, [service, user, revision, assistantSessionKey, assistantSessionsReady]);
+  }, [
+    service,
+    user,
+    needsLeaveSubscription,
+    revision,
+    assistantSessionKey,
+    assistantSessionsReady,
+  ]);
 
   const retry = useCallback(() => {
     setLoading(true);

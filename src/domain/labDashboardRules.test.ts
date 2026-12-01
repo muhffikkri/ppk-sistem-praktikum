@@ -18,7 +18,6 @@ function lab(id: string, overrides: Partial<Lab> = {}): Lab {
     name: `Lab ${id}`,
     building: 'Gedung B',
     description: null,
-    courseId: 'IF3121',
     location: { latitude: -6.2, longitude: 106.8 },
     radiusMeters: 50,
     isActive: true,
@@ -61,6 +60,7 @@ function cls(
     groupName: id,
     assistantIds: [],
     participantIds,
+    toleranceMinutes: 15,
     createdBy: 'asprak',
     createdAt: '',
     updatedAt: '',
@@ -103,6 +103,15 @@ describe('periodRange', () => {
     const range = periodRange('month', 1, NOW);
     assert.deepEqual(range.start, new Date(2026, 11, 1));
     assert.deepEqual(range.end, new Date(2027, 0, 1));
+  });
+
+  it('semua: mencakup seluruh rentang waktu', () => {
+    const range = periodRange('all', 0, NOW);
+    assert.equal(isWithinRange(NOW.toISOString(), range), true);
+    assert.equal(
+      isWithinRange(new Date(2020, 5, 1).toISOString(), range),
+      true,
+    );
   });
 
   it('isWithinRange: batas akhir tidak termasuk', () => {
@@ -152,7 +161,7 @@ describe('buildLabDashboard (SRS-4.12, SRS-4.13)', () => {
 
     assert.equal(summary.assistantCount, 3);
     assert.equal(summary.assignedLabCount, 2);
-    assert.equal(attentionCount(summary, 'lab_without_assistant'), 1);
+
   });
 
   it('menandai sesi tanpa lab, belum ditutup, lab kosong, dan jadwal bentrok', () => {
@@ -168,6 +177,15 @@ describe('buildLabDashboard (SRS-4.12, SRS-4.13)', () => {
           classId: 'class-tanpa-lab',
           labId: undefined,
         }),
+        session('missed', new Date(2026, 10, 24, 9), {
+          labId: 'l2',
+          status: 'missed',
+        }),
+        session('replaced', new Date(2026, 10, 23, 9), {
+          labId: 'l1',
+          status: 'missed',
+          replacementSessionId: 'x',
+        }),
         session('first', new Date(2026, 10, 26, 14), { labId: 'l2' }),
         session('second', new Date(2026, 10, 26, 15), { labId: 'l2' }),
       ],
@@ -176,10 +194,41 @@ describe('buildLabDashboard (SRS-4.12, SRS-4.13)', () => {
       now: NOW,
     });
 
-    assert.equal(attentionCount(summary, 'lab_without_participant'), 2);
+
     assert.equal(attentionCount(summary, 'session_without_lab'), 1);
     assert.equal(attentionCount(summary, 'expired_open'), 1);
+    assert.equal(attentionCount(summary, 'missed'), 1);
     assert.equal(attentionCount(summary, 'overlap'), 1);
+  });
+
+  it('menandai kelas tanpa Asprak, tanpa praktikan, dan tanpa lab', () => {
+    const summary = buildLabDashboard({
+      labs: [lab('l1')],
+      classes: [
+        cls('lengkap', ['s1'], {
+          labId: 'l1',
+          createdBy: 'aslab',
+          assistantIds: ['aslab', 'asprak-1'],
+        }),
+        cls('tanpa-asprak', ['s2'], {
+          labId: 'l1',
+          createdBy: 'aslab',
+          assistantIds: ['aslab'],
+        }),
+        cls('kosong', [], {
+          createdBy: 'aslab',
+          assistantIds: ['aslab', 'asprak-2'],
+        }),
+      ],
+      periodSessions: [],
+      currentSessions: [],
+      range,
+      now: NOW,
+    });
+
+    assert.equal(attentionCount(summary, 'class_without_asprak'), 1);
+    assert.equal(attentionCount(summary, 'class_without_participant'), 1);
+    assert.equal(attentionCount(summary, 'class_without_lab'), 1);
   });
 
   it('menentukan status lab: berlangsung, terjadwal, kosong, nonaktif', () => {

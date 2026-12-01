@@ -2,7 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  canCancelLeave,
   canRequestLeave,
+  canResubmitLeave,
+  isLeaveDecisionOpen,
+  LEAVE_DECISION_MS,
   canSubmitLeave,
   isLeaveBlockingCheckIn,
 } from './leaveRules';
@@ -68,9 +72,10 @@ test('isLeaveBlockingCheckIn: hanya izin approved yang memblokir presensi', () =
   assert.equal(isLeaveBlockingCheckIn(undefined), false);
 });
 
-test('canRequestLeave: sesi eligible tanpa kehadiran dan izin aktif', () => {
+test('canRequestLeave: sesi eligible tanpa kehadiran dan izin sebelumnya', () => {
   assert.equal(canRequestLeave(base, undefined, undefined, now), true);
-  assert.equal(canRequestLeave(base, undefined, leave('rejected'), now), true);
+  // Izin ditolak bersifat final: tidak bisa diajukan ulang untuk sesi yang sama.
+  assert.equal(canRequestLeave(base, undefined, leave('rejected'), now), false);
   assert.equal(canRequestLeave(base, undefined, leave('pending'), now), false);
   assert.equal(canRequestLeave(base, undefined, leave('approved'), now), false);
   assert.equal(canRequestLeave(base, attendance, undefined, now), false);
@@ -78,4 +83,22 @@ test('canRequestLeave: sesi eligible tanpa kehadiran dan izin aktif', () => {
     canRequestLeave({ ...base, status: 'closed' }, undefined, undefined, now),
     false,
   );
+});
+
+test('canResubmitLeave: hanya batal oleh Praktikan, bukan karena absen', () => {
+  const own = { ...leave('cancelled'), cancelledBy: 'student' as const };
+  const auto = { ...leave('cancelled'), cancelledBy: 'check_in' as const };
+  assert.equal(canResubmitLeave(own), true);
+  assert.equal(canResubmitLeave(auto), false);
+  assert.equal(canResubmitLeave(leave('expired')), false);
+  assert.equal(canRequestLeave(base, undefined, own, now), true);
+  assert.equal(canRequestLeave(base, undefined, auto, now), false);
+  assert.equal(canCancelLeave(leave('pending')), true);
+  assert.equal(canCancelLeave(leave('approved')), false);
+});
+
+test('isLeaveDecisionOpen: sampai 1×24 jam setelah sesi berakhir', () => {
+  const ends = Date.parse(base.endsAt);
+  assert.equal(isLeaveDecisionOpen(base, ends + LEAVE_DECISION_MS), true);
+  assert.equal(isLeaveDecisionOpen(base, ends + LEAVE_DECISION_MS + 1), false);
 });

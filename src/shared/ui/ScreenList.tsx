@@ -11,6 +11,7 @@ import {
   FlatList,
   type ListRenderItem,
   Platform,
+  RefreshControl,
   StyleSheet,
   useWindowDimensions,
   View,
@@ -40,6 +41,10 @@ export type ScreenListProps<T> = {
   withDock?: boolean;
   /** Rows revealed per batch. Defaults to 10. */
   pageSize?: number;
+  /** Pull-to-refresh state. */
+  refreshing?: boolean;
+  /** Dipanggil saat pengguna menarik daftar ke bawah untuk memuat ulang data. */
+  onRefresh?: () => void;
 };
 
 /**
@@ -56,6 +61,8 @@ export function ScreenList<T>({
   empty,
   withDock = true,
   pageSize = 10,
+  refreshing = false,
+  onRefresh,
 }: ScreenListProps<T>) {
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -89,22 +96,33 @@ export function ScreenList<T>({
     }, LOAD_MORE_DELAY);
   }, [hasMore, loadingMore, pageSize]);
 
+  const paddingTop = insets.top + spacing.lg;
   const paddingBottom = withDock
     ? DOCK_FAB_OVERLAP + spacing['2xl']
     : insets.bottom + spacing['2xl'];
 
   return (
-    <SafeAreaView edges={['left', 'right', 'top']} style={styles.safeArea}>
+    <SafeAreaView edges={['left', 'right']} style={styles.safeArea}>
       <FlatList
         style={styles.flex}
         contentContainerStyle={[
           styles.content,
           !isNarrow && styles.contentWide,
-          { paddingBottom },
+          { paddingTop, paddingBottom },
         ]}
         data={visibleData}
         renderItem={renderItem}
         keyExtractor={keyExtractor}
+        refreshControl={
+          onRefresh ? (
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              colors={[colors.violet]}
+              tintColor={colors.violet}
+            />
+          ) : undefined
+        }
         ListHeaderComponent={
           header || sectionHeader ? (
             <View
@@ -146,7 +164,7 @@ function RowGap() {
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.surface },
   flex: { flex: 1 },
-  content: { flexGrow: 1, padding: spacing.lg },
+  content: { flexGrow: 1, paddingHorizontal: spacing.lg },
   // Matches Screen's wide-device column.
   contentWide: { width: '70%', alignSelf: 'center' },
   header: { gap: spacing.xl },

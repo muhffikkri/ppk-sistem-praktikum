@@ -41,7 +41,6 @@ import {
 
 import { evaluateGeofence } from '../src/domain/geofenceRules';
 import type { DeviceFix, Lab } from '../src/domain/geoTypes';
-import { createLabAdministration } from '../functions/labAdministration.cjs';
 
 if (
   !process.env.FIRESTORE_EMULATOR_HOST ||
@@ -436,21 +435,30 @@ await signInWithEmailAndPassword(auth, 'asisten@rules.test', PASSWORD);
 const startedMs = nowMs - 10 * minuteMs;
 const endedMs = nowMs + 50 * minuteMs;
 check(
-  'edit sesi scheduled',
+  'geser waktu sesi dari klien ditolak (lewat worker, asumsi 17)',
+  await attempt(() =>
+    updateDoc(doc(db, 'sessions', 's8-edit'), {
+      startsAt: new Date(startedMs + 60 * minuteMs).toISOString(),
+      endsAt: new Date(endedMs + 60 * minuteMs).toISOString(),
+      startsAtMs: startedMs + 60 * minuteMs,
+      endsAtMs: endedMs + 60 * minuteMs,
+      updatedAt: new Date().toISOString(),
+    }),
+  ),
+  'denied',
+);
+check(
+  'salin roster kelas ke sesi terjadwal',
   await attempt(() =>
     updateDoc(doc(db, 'sessions', 's8-edit'), {
       title: 'Pertemuan 1',
-      startsAt: new Date(startedMs).toISOString(),
-      endsAt: new Date(endedMs).toISOString(),
-      startsAtMs: startedMs,
-      endsAtMs: endedMs,
       updatedAt: new Date().toISOString(),
     }),
   ),
   'allowed',
 );
 check(
-  'pindah kelas saat edit menyalin data kelas',
+  'pindah kelas sesi dari klien ditolak',
   await attempt(() =>
     updateDoc(doc(db, 'sessions', 's8-edit'), {
       classId: 'c2',
@@ -461,7 +469,7 @@ check(
       updatedAt: new Date().toISOString(),
     }),
   ),
-  'allowed',
+  'denied',
 );
 check(
   'lab tidak bisa diubah saat sesi open',
@@ -474,11 +482,22 @@ check(
   'denied',
 );
 check(
-  'batalkan sesi scheduled',
+  'batalkan sesi tanpa alasan ditolak (asumsi 18)',
   await attempt(() =>
     updateDoc(doc(db, 'sessions', 's9-cancel'), {
       status: 'cancelled',
       cancelledAt: new Date().toISOString(),
+    }),
+  ),
+  'denied',
+);
+check(
+  'batalkan sesi scheduled dengan alasan',
+  await attempt(() =>
+    updateDoc(doc(db, 'sessions', 's9-cancel'), {
+      status: 'cancelled',
+      cancelledAt: new Date().toISOString(),
+      cancelReason: 'Asprak sakit',
     }),
   ),
   'allowed',
@@ -619,7 +638,7 @@ await resetLeaveFixtures();
 await adminDb.doc('leave_requests/s1_budi').set(leaveDoc('s1', 'rejected'));
 await signInWithEmailAndPassword(auth, 'budi@rules.test', PASSWORD);
 check(
-  'pengajuan ulang izin yang ditolak',
+  'pengajuan ulang izin yang ditolak ditolak',
   await attempt(() =>
     updateDoc(doc(db, 'leave_requests', 's1_budi'), {
       reason: 'Izin baru',
@@ -632,7 +651,14 @@ check(
       studentNim: '12345678',
     }),
   ),
-  'allowed',
+  'denied',
+);
+check(
+  'menimpa izin yang ditolak dengan pengajuan baru ditolak',
+  await attempt(() =>
+    setDoc(doc(db, 'leave_requests', 's1_budi'), leaveDoc('s1', 'pending')),
+  ),
+  'denied',
 );
 await signOut(auth);
 
@@ -670,6 +696,101 @@ check(
   'allowed',
 );
 await signOut(auth);
+
+// --- Siklus izin: batal oleh Praktikan, ajukan ulang, batas keputusan 1×24 jam ---
+const studentCancel = {
+  status: 'cancelled',
+  cancelledBy: 'student',
+  cancelledAt: new Date().toISOString(),
+};
+await resetLeaveFixtures();
+await adminDb.doc('leave_requests/s1_budi').set(leaveDoc('s1', 'pending'));
+await signInWithEmailAndPassword(auth, 'budi@rules.test', PASSWORD);
+check(
+  'praktikan membatalkan izin menunggu miliknya',
+  await attempt(() =>
+    updateDoc(doc(db, 'leave_requests', 's1_budi'), studentCancel),
+  ),
+  'allowed',
+);
+check(
+  'praktikan mengajukan ulang izin yang ia batalkan',
+  await attempt(() =>
+    setDoc(doc(db, 'leave_requests', 's1_budi'), leaveDoc('s1', 'pending')),
+  ),
+  'allowed',
+);
+check(
+  'pembatalan tidak boleh mengubah alasan',
+  await attempt(() =>
+    updateDoc(doc(db, 'leave_requests', 's1_budi'), {
+      ...studentCancel,
+      reason: 'Ganti alasan',
+    }),
+  ),
+  'denied',
+);
+await signOut(auth);
+
+await resetLeaveFixtures();
+await adminDb.doc('leave_requests/s1_budi').set(leaveDoc('s1', 'approved'));
+await signInWithEmailAndPassword(auth, 'budi@rules.test', PASSWORD);
+check(
+  'izin yang sudah disetujui tidak bisa dibatalkan praktikan',
+  await attempt(() =>
+    updateDoc(doc(db, 'leave_requests', 's1_budi'), studentCancel),
+  ),
+  'denied',
+);
+await signOut(auth);
+
+for (const [label, patch] of [
+  ['batal karena absen', { status: 'cancelled', cancelledBy: 'check_in' }],
+  ['kedaluwarsa', { status: 'expired' }],
+] as const) {
+  await resetLeaveFixtures();
+  await adminDb
+    .doc('leave_requests/s1_budi')
+    .set({ ...leaveDoc('s1', 'pending'), ...patch });
+  await signInWithEmailAndPassword(auth, 'budi@rules.test', PASSWORD);
+  check(
+    'izin ' + label + ' tidak bisa diajukan ulang',
+    await attempt(() =>
+      setDoc(doc(db, 'leave_requests', 's1_budi'), leaveDoc('s1', 'pending')),
+    ),
+    'denied',
+  );
+  await signOut(auth);
+}
+
+await resetLeaveFixtures();
+await adminDb
+  .doc('sessions/s-leave-old')
+  .set(
+    sessionDoc(
+      nowMs - 27 * 60 * minuteMs,
+      nowMs - 25 * 60 * minuteMs,
+      'closed',
+    ),
+  );
+await adminDb
+  .doc('leave_requests/s-leave-old_budi')
+  .set(leaveDoc('s-leave-old', 'pending'));
+await signInWithEmailAndPassword(auth, 'asisten@rules.test', PASSWORD);
+check(
+  'keputusan izin lewat 1×24 jam setelah sesi ditolak',
+  await attempt(() =>
+    updateDoc(doc(db, 'leave_requests', 's-leave-old_budi'), {
+      status: 'approved',
+      reviewedBy: 'asisten',
+      reviewedAt: new Date().toISOString(),
+      decisionNote: 'Terlambat',
+    }),
+  ),
+  'denied',
+);
+await signOut(auth);
+await adminDb.doc('sessions/s-leave-old').delete();
 
 // --- Scope asisten: hanya sesi yang dikelola yang boleh dibaca ---
 await resetLeaveFixtures();
@@ -867,14 +988,51 @@ const profile = (uid: string, email: string, role: string) => ({
 
 await signInWithEmailAndPassword(auth, 'stranger@rules.test', PASSWORD);
 check(
-  'user tanpa undangan daftar sebagai praktikan',
+  'daftar dengan angkatan di luar rentang',
   await attempt(() =>
-    setDoc(
-      doc(db, 'users', 'stranger'),
-      profile('stranger', 'stranger@rules.test', 'student'),
-    ),
+    setDoc(doc(db, 'users', 'stranger'), {
+      ...profile('stranger', 'stranger@rules.test', 'student'),
+      studentClass: 'A',
+      cohort: 1999,
+    }),
+  ),
+  'denied',
+);
+check(
+  'daftar dengan kelas kuliah berformat salah',
+  await attempt(() =>
+    setDoc(doc(db, 'users', 'stranger'), {
+      ...profile('stranger', 'stranger@rules.test', 'student'),
+      studentClass: 'a b',
+      cohort: 2023,
+    }),
+  ),
+  'denied',
+);
+check(
+  'user tanpa undangan daftar sebagai praktikan dengan kelas kuliah dan angkatan',
+  await attempt(() =>
+    setDoc(doc(db, 'users', 'stranger'), {
+      ...profile('stranger', 'stranger@rules.test', 'student'),
+      studentClass: 'A',
+      cohort: 2023,
+    }),
   ),
   'allowed',
+);
+check(
+  'mengubah angkatan menjadi teks',
+  await attempt(() =>
+    updateDoc(doc(db, 'users', 'stranger'), { cohort: '2023' }),
+  ),
+  'denied',
+);
+check(
+  'membaca penempatan menunggu',
+  await attempt(() =>
+    getDoc(doc(db, 'pending_placements', 'k1__x@rules.test')),
+  ),
+  'denied',
 );
 check(
   'user tanpa undangan mengangkat diri jadi asisten',
@@ -950,6 +1108,18 @@ const labPayload = (courseId: string, name: string) => ({
   updatedAt: lab.updatedAt,
 });
 
+const placeOnlyLab = (name: string) => ({
+  name,
+  building: 'Gedung C',
+  description: null,
+  location: { latitude: -7.05068, longitude: 110.43828 },
+  radiusMeters: 50,
+  isActive: true,
+  createdBy: 'aslabA',
+  createdAt: lab.createdAt,
+  updatedAt: lab.updatedAt,
+});
+
 await adminDb.doc('labs/lab-mk-a').set(labPayload('MK-A', 'Lab MK A'));
 await adminDb.doc('labs/lab-mk-b').set({
   ...labPayload('MK-B', 'Lab MK B'),
@@ -981,29 +1151,22 @@ check(
   'allowed',
 );
 check(
-  'aslab A buat lab pada mata kuliah lain (MK-B) ditolak',
+  'aslab membuat lab berisi data tempat saja',
   await attempt(() =>
-    setDoc(doc(db, 'labs', 'lab-mk-b-new'), labPayload('MK-B', 'Lab MK B 2')),
+    setDoc(doc(db, 'labs', 'lab-tempat'), placeOnlyLab('Lab Tempat')),
   ),
-  'denied',
+  'allowed',
 );
 check(
-  'aslab A ubah lab pada mata kuliah lain (MK-B) ditolak',
+  'aslab mengubah lab mana pun (satu Aslab mengelola semua lab)',
   await attempt(() =>
-    updateDoc(doc(db, 'labs', 'lab-mk-b'), { name: 'Lab MK B Hacked' }),
+    updateDoc(doc(db, 'labs', 'lab-mk-b'), { name: 'Lab MK B Baru' }),
   ),
-  'denied',
+  'allowed',
 );
 check(
   'aslab A hapus lab pada mata kuliah lain (MK-B) ditolak',
   await attempt(() => deleteDoc(doc(db, 'labs', 'lab-mk-b'))),
-  'denied',
-);
-check(
-  'aslab tidak bisa memindahkan lab ke mata kuliah di luar penugasan',
-  await attempt(() =>
-    updateDoc(doc(db, 'labs', 'lab-mk-a'), { courseId: 'MK-B' }),
-  ),
   'denied',
 );
 await signOut(auth);
@@ -1038,45 +1201,8 @@ check(
 );
 await signOut(auth);
 
-// Backend lab handlers against the same isolated Firestore emulator.
-class LabTestError extends Error {
-  constructor(
-    readonly code: string,
-    message: string,
-    readonly details?: unknown,
-  ) {
-    super(message);
-  }
-}
-
-const labAdmin = createLabAdministration({
-  db: adminDb,
-  auth: adminAuth,
-  FieldValue,
-  HttpsError: LabTestError,
-});
-const asAslab = (data: object) => ({ auth: { uid: 'aslabA' }, data });
-const testLabInput = {
-  name: 'Template Lab',
-  building: 'E',
-  latitude: -7.05,
-  longitude: 110.43,
-  radiusMeters: 55,
-  isActive: true,
-};
-await assert.rejects(
-  labAdmin.importLab(asAslab({ courseId: 'MK-B', input: testLabInput })),
-  { code: 'permission-denied' },
-);
-const csvTarget = await labAdmin.importLab(
-  asAslab({ courseId: 'MK-A', input: testLabInput }),
-);
-assert.deepEqual(
-  await labAdmin.importLab(asAslab({ courseId: 'MK-A', input: testLabInput })),
-  csvTarget,
-);
+// Sesi & kelas untuk kasus toleransi: lab lama masih membawa toleransi sendiri.
 await adminDb.doc('labs/lab-mk-a').update({ lateToleranceMinutes: 0 });
-await adminDb.doc('users/budi').update({ nim: '24060124120001' });
 const scheduled = {
   classId: 'lab-group-a',
   courseCode: 'MK-A',
@@ -1091,153 +1217,6 @@ await adminDb.doc('classes/lab-group-a').set({
   participantIds: [],
   assistantIds: ['asisten'],
 });
-await Promise.all([
-  adminDb
-    .doc('sessions/lab-source-scheduled')
-    .set({ ...scheduled, labId: 'lab-mk-a' }),
-  adminDb
-    .doc('sessions/lab-target-scheduled')
-    .set({ ...scheduled, labId: csvTarget.labId }),
-  adminDb.doc('sessions/lab-source-history').set({
-    ...scheduled,
-    status: 'closed',
-    labId: 'lab-mk-a',
-    participantIds: ['budi'],
-  }),
-]);
-await assert.rejects(
-  labAdmin.changeLabAssignment({
-    auth: { uid: 'asisten' },
-    data: {
-      action: 'participant',
-      identifier: 'budi@rules.test',
-      labId: 'lab-mk-a',
-    },
-  }),
-  { code: 'permission-denied' },
-);
-await assert.rejects(
-  labAdmin.changeLabAssignment(
-    asAslab({
-      action: 'assistant',
-      identifier: 'budi@rules.test',
-      labId: 'lab-mk-a',
-    }),
-  ),
-  { code: 'not-found' },
-);
-await assert.rejects(
-  labAdmin.changeLabAssignment(
-    asAslab({
-      action: 'participant',
-      identifier: 'budi@rules.test',
-      labId: 'lab-mk-b',
-    }),
-  ),
-  { code: 'permission-denied' },
-);
-await labAdmin.changeLabAssignment(
-  asAslab({
-    action: 'participant',
-    identifier: '24060124120001',
-    labId: 'lab-mk-a',
-  }),
-);
-await labAdmin.changeLabAssignment(
-  asAslab({
-    action: 'participant',
-    identifier: 'budi@rules.test',
-    labId: 'lab-mk-a',
-  }),
-);
-assert.deepEqual(
-  (await adminDb.doc('sessions/lab-source-scheduled').get()).get(
-    'participantIds',
-  ),
-  ['budi'],
-);
-const originalRoster = await labAdmin.getLabSessionRoster({
-  auth: { uid: 'asisten' },
-  data: { labId: 'lab-mk-a', classId: 'lab-group-a' },
-});
-assert.equal(originalRoster.toleranceMinutes, 0);
-await labAdmin.changeLabAssignment(
-  asAslab({
-    action: 'assistant',
-    identifier: 'asistenB@rules.test',
-    labId: csvTarget.labId,
-  }),
-);
-await labAdmin.changeLabAssignment(
-  asAslab({
-    action: 'move',
-    identifier: 'budi@rules.test',
-    fromLabId: 'lab-mk-a',
-    labId: csvTarget.labId,
-  }),
-);
-const sourceSession = await adminDb.doc('sessions/lab-source-scheduled').get();
-const targetSession = await adminDb.doc('sessions/lab-target-scheduled').get();
-assert.deepEqual(sourceSession.get('participantIds'), []);
-assert.deepEqual(targetSession.get('participantIds'), ['budi']);
-assert.deepEqual(targetSession.get('assistantIds'), ['asisten', 'asistenB']);
-assert.equal(sourceSession.get('labId'), 'lab-mk-a');
-assert.equal(targetSession.get('startsAt'), scheduled.startsAt);
-const refreshedSource = await adminDb.runTransaction((tx) =>
-  labAdmin.refreshScheduledRoster(
-    tx,
-    {
-      ...scheduled,
-      labId: 'lab-mk-a',
-      participantIds: ['budi'],
-    },
-    { courseId: 'MK-A' },
-  ),
-);
-assert.deepEqual(refreshedSource.participantIds, []);
-const untouchedHistory = await adminDb.runTransaction((tx) =>
-  labAdmin.refreshScheduledRoster(
-    tx,
-    {
-      ...scheduled,
-      labId: 'lab-mk-a',
-      status: 'closed',
-      participantIds: ['budi'],
-    },
-    { courseId: 'MK-A' },
-  ),
-);
-assert.deepEqual(untouchedHistory, {});
-assert.deepEqual(
-  (await adminDb.doc('sessions/lab-source-history').get()).get(
-    'participantIds',
-  ),
-  ['budi'],
-);
-assert.equal(
-  (
-    await adminDb
-      .collection('labAssignments')
-      .where('userId', '==', 'budi')
-      .get()
-  ).size,
-  1,
-);
-await assert.rejects(labAdmin.deleteLabSafely(asAslab({ labId: 'lab-mk-a' })), {
-  code: 'failed-precondition',
-  details: { reason: 'lab_in_use' },
-});
-const unusedLab = await labAdmin.importLab(
-  asAslab({
-    courseId: 'MK-A',
-    input: { ...testLabInput, name: 'Lab tidak dipakai' },
-  }),
-);
-await labAdmin.deleteLabSafely(asAslab({ labId: unusedLab.labId }));
-assert.equal(
-  (await adminDb.doc(`labs/${unusedLab.labId}`).get()).exists,
-  false,
-);
 
 await signInWithEmailAndPassword(auth, 'asisten@rules.test', PASSWORD);
 const newSessionRef = doc(db, 'sessions', 'tolerance-snapshot-session');
@@ -1252,21 +1231,19 @@ const newSession = {
   createdBy: 'asisten',
 };
 check(
-  'tolak snapshot toleransi yang berbeda dari lab saat membuat sesi',
+  'tolak toleransi dari klien saat membuat sesi (disalin worker dari kelas)',
   await attempt(() =>
-    setDoc(newSessionRef, { ...newSession, toleranceMinutes: 15 }),
+    setDoc(newSessionRef, { ...newSession, toleranceMinutes: 0 }),
   ),
   'denied',
 );
 check(
-  'membuat sesi dengan toleransi nol dari lab',
-  await attempt(() =>
-    setDoc(newSessionRef, { ...newSession, toleranceMinutes: 0 }),
-  ),
-  'allowed',
+  'klien tidak bisa membuat sesi; hanya worker (asumsi 15)',
+  await attempt(() => setDoc(newSessionRef, newSession)),
+  'denied',
 );
 check(
-  'tolak edit toleransi sesi untuk lab yang sama',
+  'tolak edit toleransi sesi dari klien',
   await attempt(() => updateDoc(newSessionRef, { toleranceMinutes: 15 })),
   'denied',
 );
@@ -1289,9 +1266,6 @@ check(
   'denied',
 );
 await signOut(auth);
-console.log(
-  '✅ Backend lab: impor idempoten, akses, penempatan, pemindahan, toleransi, dan hapus aman.',
-);
 
 // --- SRS-4.12/4.13: Dashboard Aslab hanya membaca mata kuliah yang dikelola ---
 const dashboardClass = (courseCode: string) => ({
@@ -1337,9 +1311,9 @@ check(
   'allowed',
 );
 check(
-  'aslab ditolak membaca sesi mata kuliah lain',
+  'aslab membaca sesi kelas mana pun',
   await attempt(() => courseSessions(['MK-A', 'MK-B'])),
-  'denied',
+  'allowed',
 );
 check(
   'aslab membaca kelas mata kuliah yang dikelola',
@@ -1351,85 +1325,50 @@ check(
   'allowed',
 );
 check(
-  'aslab ditolak membuka sesi mata kuliah lain langsung',
+  'aslab membuka sesi kelas mana pun langsung',
   await attempt(() => getDoc(doc(db, 'sessions', 'dash-b'))),
-  'denied',
+  'allowed',
+);
+check(
+  'aslab boleh query daftar users untuk distribusi lab',
+  await attempt(() =>
+    getDocs(query(collection(db, 'users'), where('role', '==', 'student'))),
+  ),
+  'allowed',
 );
 await signOut(auth);
 
-// --- #68: Kunci slot lab per jam mencegah sesi bentrok ---
-const HOUR = 3_600_000;
-const slotBase = Date.parse('2026-02-02T01:00:00.000Z');
-const slotSession = (id: string, fromHour: number, toHour: number) => ({
-  ref: doc(db, 'sessions', id),
-  data: {
-    ...newSession,
-    toleranceMinutes: 0,
-    startsAt: new Date(slotBase + fromHour * HOUR).toISOString(),
-    endsAt: new Date(slotBase + toHour * HOUR).toISOString(),
-    startsAtMs: slotBase + fromHour * HOUR,
-    endsAtMs: slotBase + toHour * HOUR,
-  },
-  hours: Array.from(
-    { length: toHour - fromHour },
-    (_, i) => slotBase + (fromHour + i) * HOUR,
-  ),
-});
-const slotRef = (hourMs: number) => doc(db, 'lab_slots', `lab-mk-a_${hourMs}`);
-const slotDoc = (sessionId: string, hourMs: number) => ({
+// --- #68 (lama): slot lab tidak lagi ditulis klien ---
+const legacySlotPath = 'lab_slots/lab-mk-a_1770007200000';
+await adminDb.doc(legacySlotPath).set({
   labId: 'lab-mk-a',
-  hourMs,
-  sessionId,
+  hourMs: 1770007200000,
+  sessionId: 's8-edit',
   courseName: 'Praktikum',
   groupName: 'A',
   createdBy: 'asisten',
 });
-const createWithSlots = (session: ReturnType<typeof slotSession>) => {
-  const batch = writeBatch(db);
-  batch.set(session.ref, session.data);
-  for (const hour of session.hours) {
-    batch.set(slotRef(hour), slotDoc(session.ref.id, hour));
-  }
-  return batch.commit();
-};
-
+const legacySlot = doc(db, legacySlotPath);
 await signInWithEmailAndPassword(auth, 'asisten@rules.test', PASSWORD);
-const sessionA = slotSession('slot-a', 0, 2);
 check(
-  'sesi baru mengunci slot lab per jam',
-  await attempt(() => createWithSlots(sessionA)),
-  'allowed',
-);
-check(
-  'sesi lain yang beririsan di lab yang sama ditolak',
-  await attempt(() => createWithSlots(slotSession('slot-b', 1, 3))),
-  'denied',
-);
-check(
-  'sesi yang bersebelahan (mulai saat sesi lain selesai) diizinkan',
-  await attempt(() => createWithSlots(slotSession('slot-c', 2, 4))),
-  'allowed',
-);
-check(
-  'tolak slot di luar rentang sesinya',
+  'klien tidak bisa menulis slot lab baru',
   await attempt(() =>
-    setDoc(
-      slotRef(slotBase + 8 * HOUR),
-      slotDoc('slot-a', slotBase + 8 * HOUR),
-    ),
-  ),
-  'denied',
-);
-check(
-  'tolak menimpa slot yang sudah ada',
-  await attempt(() =>
-    updateDoc(slotRef(sessionA.hours[0]), { sessionId: 'slot-c' }),
+    setDoc(doc(db, 'lab_slots', 'lab-mk-a_1770000000000'), {
+      labId: 'lab-mk-a',
+      hourMs: 1770000000000,
+      sessionId: 's8-edit',
+      courseName: 'Praktikum',
+      groupName: 'A',
+      createdBy: 'asisten',
+    }),
   ),
   'denied',
 );
 check(
   'melepas slot yang belum pernah ada tetap diizinkan',
-  await attempt(() => deleteDoc(slotRef(slotBase + 9 * HOUR))),
+  await attempt(() =>
+    deleteDoc(doc(db, 'lab_slots', 'lab-mk-a_1770003600000')),
+  ),
   'allowed',
 );
 await signOut(auth);
@@ -1462,26 +1401,26 @@ check(
   'allowed',
 );
 check(
-  'aslab ditolak membaca tagihan lab mata kuliah lain',
+  'aslab membaca tagihan lab mana pun',
   await attempt(() => labFines(['lab-mk-a', 'lab-mk-b'])),
-  'denied',
+  'allowed',
 );
 check(
-  'aslab ditolak membuka tagihan lab mata kuliah lain langsung',
+  'aslab membuka tagihan lab mana pun langsung',
   await attempt(() => getDoc(doc(db, 'fines', 'fine_dash-b_budi'))),
-  'denied',
+  'allowed',
 );
 await signOut(auth);
 
 await signInWithEmailAndPassword(auth, 'asistenB@rules.test', PASSWORD);
 check(
   'asisten lain tidak bisa melepas slot sesi yang bukan miliknya',
-  await attempt(() => deleteDoc(slotRef(sessionA.hours[0]))),
+  await attempt(() => deleteDoc(legacySlot)),
   'denied',
 );
 check(
   'asisten lain boleh membaca slot untuk pesan bentrok',
-  await attempt(() => getDoc(slotRef(sessionA.hours[0]))),
+  await attempt(() => getDoc(legacySlot)),
   'allowed',
 );
 check(
@@ -1499,8 +1438,267 @@ check(
 );
 check(
   'asisten sesi melepas slotnya sendiri',
-  await attempt(() => deleteDoc(slotRef(sessionA.hours[0]))),
+  await attempt(() => deleteDoc(legacySlot)),
   'allowed',
+);
+await signOut(auth);
+
+// --- Denda: hanya worker yang menerbitkan; pembebasan oleh Aslab atau via izin ---
+const unpaidFine = {
+  studentId: 'budi',
+  studentName: 'Budi',
+  sessionId: 's1',
+  attendanceId: 's1_budi',
+  classId: 'c1',
+  labId: 'lab-mk-a',
+  amount: 10000,
+  status: 'unpaid',
+  createdAt: new Date().toISOString(),
+};
+const fineRef = () => doc(db, 'fines', 'fine_s1_budi');
+const waivePatch = (reason: string) => ({
+  status: 'waived',
+  waivedAt: new Date().toISOString(),
+  waiveReason: reason,
+  waivedReason: reason,
+});
+const resetFine = async () => {
+  await adminDb.doc('fines/fine_s1_budi').set(unpaidFine);
+  await resetLeaveFixtures();
+};
+
+await resetFine();
+await signInWithEmailAndPassword(auth, 'budi@rules.test', PASSWORD);
+check(
+  'praktikan membuat tagihan dendanya sendiri ditolak',
+  await attempt(() =>
+    setDoc(doc(db, 'fines', 'fine_s4-future_budi'), {
+      ...unpaidFine,
+      sessionId: 's4-future',
+      amount: 1,
+    }),
+  ),
+  'denied',
+);
+check(
+  'praktikan membebaskan dendanya sendiri ditolak',
+  await attempt(() => updateDoc(fineRef(), waivePatch('Bebas'))),
+  'denied',
+);
+check(
+  'praktikan membaca dendanya sendiri',
+  await attempt(() => getDoc(fineRef())),
+  'allowed',
+);
+await signOut(auth);
+
+await signInWithEmailAndPassword(auth, 'asistenB@rules.test', PASSWORD);
+check(
+  'asprak membaca denda sesi yang bukan miliknya ditolak',
+  await attempt(() => getDoc(fineRef())),
+  'denied',
+);
+check(
+  'asprak membebaskan denda sesi yang bukan miliknya ditolak',
+  await attempt(() => updateDoc(fineRef(), waivePatch('Bebas'))),
+  'denied',
+);
+await signOut(auth);
+
+await signInWithEmailAndPassword(auth, 'asisten@rules.test', PASSWORD);
+check(
+  'asprak membaca denda sesi yang ia pegang',
+  await attempt(() => getDoc(fineRef())),
+  'allowed',
+);
+check(
+  'asprak membebaskan denda tanpa izin disetujui ditolak',
+  await attempt(() => updateDoc(fineRef(), waivePatch('Bebas'))),
+  'denied',
+);
+await adminDb
+  .doc('leave_requests/s1_budi')
+  .set({ ...leaveDoc('s1', 'approved'), reviewedBy: 'asisten' });
+check(
+  'asprak mengubah nominal denda ditolak',
+  await attempt(() =>
+    updateDoc(fineRef(), { ...waivePatch('Izin disetujui'), amount: 0 }),
+  ),
+  'denied',
+);
+check(
+  'asprak membebaskan denda setelah izin disetujui',
+  await attempt(() =>
+    updateDoc(fineRef(), waivePatch('Izin disetujui: Sakit demam')),
+  ),
+  'allowed',
+);
+await signOut(auth);
+
+await resetFine();
+await signInWithEmailAndPassword(auth, 'aslabA@rules.test', PASSWORD);
+check(
+  'aslab membebaskan denda tanpa alasan ditolak',
+  await attempt(() => updateDoc(fineRef(), waivePatch(''))),
+  'denied',
+);
+check(
+  'aslab membebaskan denda dengan alasan',
+  await attempt(() =>
+    updateDoc(fineRef(), {
+      ...waivePatch('Kendala jaringan kampus'),
+      waivedBy: 'aslabA',
+    }),
+  ),
+  'allowed',
+);
+check(
+  'aslab mengembalikan denda yang sudah dibebaskan ditolak',
+  await attempt(() => updateDoc(fineRef(), { status: 'unpaid' })),
+  'denied',
+);
+await signOut(auth);
+
+// --- Kelas: hanya Aslab yang mengelola; maksimal 2 Asprak + Aslab pembuat ---
+const newClass = (assistantIds: string[]) => ({
+  courseCode: 'MK-A',
+  courseName: 'Praktikum',
+  groupName: 'A9',
+  assistantIds,
+  participantIds: [],
+  createdBy: 'aslabA',
+  createdAt: new Date().toISOString(),
+  updatedAt: new Date().toISOString(),
+});
+
+await signInWithEmailAndPassword(auth, 'asistenB@rules.test', PASSWORD);
+check(
+  'asprak menambahkan dirinya ke kelas lain ditolak',
+  await attempt(() =>
+    updateDoc(doc(db, 'classes', 'c1'), {
+      assistantIds: ['asisten', 'asistenB'],
+      updatedAt: new Date().toISOString(),
+    }),
+  ),
+  'denied',
+);
+await signOut(auth);
+
+await signInWithEmailAndPassword(auth, 'asisten@rules.test', PASSWORD);
+check(
+  'asprak mengubah peserta kelasnya sendiri ditolak',
+  await attempt(() =>
+    updateDoc(doc(db, 'classes', 'c1'), {
+      participantIds: ['budi', 'stranger'],
+      updatedAt: new Date().toISOString(),
+    }),
+  ),
+  'denied',
+);
+check(
+  'asprak menambah asprak lain ke kelasnya ditolak',
+  await attempt(() =>
+    updateDoc(doc(db, 'classes', 'c1'), {
+      assistantIds: ['asisten', 'asistenB'],
+    }),
+  ),
+  'denied',
+);
+await signOut(auth);
+
+await signInWithEmailAndPassword(auth, 'aslabA@rules.test', PASSWORD);
+check(
+  'aslab membuat kelas dengan 2 asprak',
+  await attempt(() =>
+    setDoc(
+      doc(db, 'classes', 'kelas-baru'),
+      newClass(['aslabA', 'asisten', 'asistenB']),
+    ),
+  ),
+  'allowed',
+);
+check(
+  'aslab membuat kelas dengan lebih dari 2 asprak ditolak',
+  await attempt(() =>
+    setDoc(
+      doc(db, 'classes', 'kelas-penuh'),
+      newClass(['aslabA', 'asisten', 'asistenB', 'stranger']),
+    ),
+  ),
+  'denied',
+);
+check(
+  'aslab mengganti asprak kelas',
+  await attempt(() =>
+    updateDoc(doc(db, 'classes', 'kelas-baru'), {
+      assistantIds: ['aslabA', 'asisten'],
+      updatedAt: new Date().toISOString(),
+    }),
+  ),
+  'allowed',
+);
+check(
+  'aslab mengisi kelas dengan lebih dari 2 asprak ditolak',
+  await attempt(() =>
+    updateDoc(doc(db, 'classes', 'kelas-baru'), {
+      assistantIds: ['aslabA', 'asisten', 'asistenB', 'stranger'],
+    }),
+  ),
+  'denied',
+);
+check(
+  'aslab mengatur toleransi kelas 30 menit',
+  await attempt(() =>
+    updateDoc(doc(db, 'classes', 'kelas-baru'), { toleranceMinutes: 30 }),
+  ),
+  'allowed',
+);
+check(
+  'aslab mengatur toleransi kelas di atas 30 menit ditolak',
+  await attempt(() =>
+    updateDoc(doc(db, 'classes', 'kelas-baru'), { toleranceMinutes: 31 }),
+  ),
+  'denied',
+);
+check(
+  'aslab mengatur toleransi kelas pecahan ditolak',
+  await attempt(() =>
+    updateDoc(doc(db, 'classes', 'kelas-baru'), { toleranceMinutes: 7.5 }),
+  ),
+  'denied',
+);
+check(
+  'aslab menetapkan lab tetap kelas',
+  await attempt(() =>
+    updateDoc(doc(db, 'classes', 'kelas-baru'), { labId: 'lab-mk-a' }),
+  ),
+  'allowed',
+);
+check(
+  'aslab menetapkan lab yang tidak ada ditolak',
+  await attempt(() =>
+    updateDoc(doc(db, 'classes', 'kelas-baru'), { labId: 'lab-hantu' }),
+  ),
+  'denied',
+);
+check(
+  'aslab memperbarui roster sesi terjadwal kelas mana pun',
+  await attempt(() =>
+    updateDoc(doc(db, 'sessions', 'sB'), {
+      participantIds: ['budi', 'stranger'],
+    }),
+  ),
+  'allowed',
+);
+await signOut(auth);
+
+await signInWithEmailAndPassword(auth, 'asisten@rules.test', PASSWORD);
+check(
+  'asprak memperbarui roster sesi yang bukan miliknya ditolak',
+  await attempt(() =>
+    updateDoc(doc(db, 'sessions', 'sB'), { participantIds: ['stranger'] }),
+  ),
+  'denied',
 );
 await signOut(auth);
 

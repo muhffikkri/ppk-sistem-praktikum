@@ -63,7 +63,7 @@ export function AssistantSessionQrScreen({ route, navigation }: Props) {
   if (!session || !sessionOpen) {
     return (
       <Screen withDock={false}>
-        <BackButton onPress={() => navigation.goBack()} />
+        <BackButton title="Kode Presensi" onPress={() => navigation.goBack()} />
         <EmptyState
           icon="lock-closed-outline"
           title={session ? 'Sesi tidak sedang dibuka' : 'Sesi tidak ditemukan'}
@@ -84,7 +84,7 @@ export function AssistantSessionQrScreen({ route, navigation }: Props) {
 
   return (
     <Screen withDock={false}>
-      <BackButton onPress={() => navigation.goBack()} />
+      <BackButton title="Kode Presensi" onPress={() => navigation.goBack()} />
 
       <View style={styles.qrWrap}>
         {qr ? (

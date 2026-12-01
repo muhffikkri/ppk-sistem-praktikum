@@ -25,12 +25,13 @@ export type RootStackParamList = {
   AssistantAllSessions: undefined;
   AssistantClassList: undefined;
   AssistantClassForm: { classId?: string };
-  AssistantSessionForm: { classId?: string; sessionId?: string };
+  AssistantSessionForm: { sessionId?: string; replacesSessionId?: string };
+  SchedulePattern: { classId?: string };
   AssistantLeaveReviewList: undefined;
   AssistantLabList: undefined;
   AssistantLabForm: { labId?: string };
-  AslabLabDistribution: { labId?: string } | undefined;
   AslabLabImport: undefined;
+  AslabInviteAssistants: undefined;
   AslabAttendanceRoster: { sessionId: string };
   StudentFineList: undefined;
   StudentFineDetail: { fineId: string };

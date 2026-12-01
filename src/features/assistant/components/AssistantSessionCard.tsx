@@ -13,6 +13,7 @@ export const sessionStatusLabel: Record<Session['status'], string> = {
   open: 'Terbuka',
   closed: 'Tertutup',
   cancelled: 'Dibatalkan',
+  missed: 'Terlewat',
 };
 
 export const sessionStatusTone: Record<Session['status'], BadgeTone> = {
@@ -20,6 +21,7 @@ export const sessionStatusTone: Record<Session['status'], BadgeTone> = {
   open: 'success',
   closed: 'neutral',
   cancelled: 'danger',
+  missed: 'pink',
 };
 
 export function AssistantSessionCard({

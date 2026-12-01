@@ -78,7 +78,12 @@ export function StudentPaymentHistoryScreen({ navigation }: Props) {
     setRetry((v) => v + 1);
   };
 
-  const back = <BackButton onPress={() => navigation.goBack()} />;
+  const back = (
+    <BackButton
+      title="Riwayat Pembayaran"
+      onPress={() => navigation.goBack()}
+    />
+  );
 
   if (error) {
     return (

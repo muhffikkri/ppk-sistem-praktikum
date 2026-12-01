@@ -1,7 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 
 import type { Session } from '../../domain/types';
-import { spacing } from '../../theme/tokens';
+import { colors, radius, shadow, spacing } from '../../theme/tokens';
 import { Avatar, Card, StatusBadge, Text } from '../../shared/ui';
 import { formatSessionDate, formatTimeRange } from '../assistant/formatters';
 import type { AttendeePreview } from './sessionAttendanceGroups';
@@ -40,34 +40,35 @@ export function SessionAttendancePreviewCard({
     >
       <View style={styles.topRow}>
         <View style={styles.when}>
-          <Text variant="overline" tone="muted" numberOfLines={1}>
+          <Text variant="caption" tone="muted" numberOfLines={1}>
             {formatSessionDate(session.startsAt)}
           </Text>
-          <Text variant="captionStrong" tone="ink" numberOfLines={1}>
-            {formatTimeRange(session.startsAt, session.endsAt)}
+          <Text variant="bodyStrong" tone="ink" numberOfLines={1}>
+            {session.courseName}
           </Text>
         </View>
         <StatusBadge label={`Hadir ${presentCount}`} tone="success" />
       </View>
 
-      <View style={styles.titleBlock}>
-        <Text variant="bodyStrong" numberOfLines={1}>
-          {session.courseName}
+      <View style={styles.timeAndIdentity}>
+        <Text variant="caption" tone="muted" numberOfLines={1}>
+          {[formatTimeRange(session.startsAt, session.endsAt), identity]
+            .filter(Boolean)
+            .join(' · ')}
         </Text>
-        {identity ? (
-          <Text variant="caption" tone="muted" numberOfLines={1}>
-            {identity}
-          </Text>
-        ) : null}
       </View>
 
       <View style={styles.counts}>
-        <Text variant="captionStrong" tone="success" numberOfLines={1}>
-          {`Tepat waktu ${onTimeCount}`}
-        </Text>
-        <Text variant="captionStrong" tone="pink" numberOfLines={1}>
-          {`Terlambat ${lateCount}`}
-        </Text>
+        <View style={styles.countPillSuccess}>
+          <Text variant="captionStrong" tone="success" numberOfLines={1}>
+            {`Tepat waktu ${onTimeCount}`}
+          </Text>
+        </View>
+        <View style={styles.countPillDanger}>
+          <Text variant="captionStrong" tone="pink" numberOfLines={1}>
+            {`Terlambat ${lateCount}`}
+          </Text>
+        </View>
       </View>
 
       {attendees.length > 0 ? (
@@ -94,30 +95,50 @@ export function SessionAttendancePreviewCard({
 }
 
 const styles = StyleSheet.create({
-  card: { gap: spacing.sm, padding: spacing.md },
+  card: {
+    gap: spacing.sm,
+    padding: spacing.md,
+    backgroundColor: colors.panel,
+    borderRadius: radius['2xl'],
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    ...shadow.card,
+  },
   topRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.sm,
   },
-  when: { gap: 2, flexShrink: 1 },
-  titleBlock: { gap: spacing.xs },
+  when: { gap: 2, flex: 1 },
+  timeAndIdentity: { marginTop: -spacing.xs },
   counts: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
+    gap: spacing.sm,
+  },
+  countPillSuccess: {
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
+    borderRadius: radius.full,
+    backgroundColor: colors.successSoft,
+  },
+  countPillDanger: {
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
+    borderRadius: radius.full,
+    backgroundColor: colors.dangerSoft,
   },
   attendees: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
+    marginTop: spacing.xs,
   },
   attendee: {
-    flex: 1,
     alignItems: 'center',
     gap: spacing.xs,
-    minWidth: 0,
+    minWidth: 44,
   },
   more: {
     minWidth: 36,

@@ -3,9 +3,8 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { ReactNode } from 'react';
 
 import type { RootStackParamList } from '../../app/navigation';
-import { openDockTab } from '../../app/openDockTab';
 import { isAssistantRole } from '../../domain/asprakScope';
-import { AppTopBar, IconButton } from '../../shared/ui';
+import { AppTopBar } from '../../shared/ui';
 import { useAuth } from '../../state';
 import { NotificationBellButton } from '../notifications/NotificationBellButton';
 
@@ -14,6 +13,8 @@ type Props = {
   subtitle?: string;
   /** Extra actions appended after the standard shortcuts. */
   trailing?: ReactNode;
+  /** Visual variant: 'default' | 'banner' (default: 'banner'). */
+  variant?: 'default' | 'banner';
 };
 
 /**
@@ -21,35 +22,31 @@ type Props = {
  * portal caption and shortcut trio in one place makes the chrome identical
  * on Home, Schedule, Attendance, Calendar and Profile.
  */
-export function RootTopBar({ subtitle, trailing }: Props) {
+export function RootTopBar({
+  subtitle,
+  trailing,
+  variant = 'default',
+}: Props) {
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { user } = useAuth();
   const portal =
     subtitle ??
-    (isAssistantRole(user?.role) ? 'Portal Asisten' : 'Portal Praktikan');
+    (user?.role === 'lab_assistant'
+      ? 'Portal Aslab'
+      : isAssistantRole(user?.role)
+        ? 'Portal Asisten'
+        : 'Portal Praktikan');
 
   return (
     <AppTopBar
-      logoIcon="school-outline"
       title="LabPresensi"
       subtitle={portal}
+      variant={variant}
       trailing={
         <>
-          <IconButton
-            icon="map-outline"
-            variant="circle"
-            accessibilityLabel="Peta Laboratorium"
-            onPress={() => navigation.navigate('LabMaps')}
-          />
           <NotificationBellButton
             onPress={() => navigation.navigate('Notifications')}
-          />
-          <IconButton
-            icon="person-outline"
-            variant="circle"
-            accessibilityLabel="Profil"
-            onPress={() => openDockTab(navigation, 'Profile')}
           />
           {trailing}
         </>

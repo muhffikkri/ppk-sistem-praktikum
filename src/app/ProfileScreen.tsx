@@ -22,7 +22,6 @@ import {
 import { canManageLabMaster, isAssistantRole } from '../domain/asprakScope';
 import type { UserRole } from '../domain/types';
 import { useAuth } from '../state';
-import { RootTopBar } from '../features/shell/RootTopBar';
 import type { RootStackParamList } from './navigation';
 import { openDockTab } from './openDockTab';
 
@@ -36,7 +35,6 @@ const ROLE_LABEL: Record<UserRole, string> = {
 
 type ProfileMenuItem = {
   label: string;
-  sub: string;
   icon?: ComponentProps<typeof Ionicons>['name'];
   glyph?: string;
   onPress: () => void;
@@ -56,61 +54,53 @@ export function ProfileScreen({ navigation }: Props) {
 
   const menuItems: ProfileMenuItem[] = isAssistant
     ? [
-        {
-          label: 'Jadwal & Sesi Asisten',
-          sub: 'Kelola sesi praktikum',
-          icon: 'calendar-outline',
-          onPress: () => openDockTab(navigation, 'Schedule'),
-        },
-        {
-          label: 'Kelola Kelas & Peserta',
-          sub: 'CRUD kelas, peserta, dan jadwal',
-          icon: 'people-outline',
-          onPress: () => navigation.navigate('AssistantClassList'),
-        },
-        ...(canManageLabMaster(user?.role)
-          ? [
-              {
-                label: 'Lokasi Laboratorium',
-                sub: 'Atur koordinat & radius presensi',
-                icon: 'location-outline' as const,
-                onPress: () => navigation.navigate('AssistantLabList'),
-              },
-            ]
-          : []),
-        {
-          label: 'Pemeriksaan Izin',
-          sub: 'Tinjau pengajuan izin & prediksi AI',
-          icon: 'mail-outline',
-          onPress: () => navigation.navigate('AssistantLeaveReviewList'),
-        },
-        {
-          label: 'Rekap Presensi',
-          sub: 'Daftar kehadiran sesi praktikum',
-          icon: 'finger-print-outline',
-          onPress: () => openDockTab(navigation, 'Attendance'),
-        },
-      ]
+      {
+        label: 'Jadwal & Sesi Asisten',
+        icon: 'calendar-outline',
+        onPress: () => openDockTab(navigation, 'Schedule'),
+      },
+      {
+        label: 'Kelola Kelas & Peserta',
+        icon: 'people-outline',
+        onPress: () => navigation.navigate('AssistantClassList'),
+      },
+      ...(canManageLabMaster(user?.role)
+        ? [
+          {
+            label: 'Lokasi Laboratorium',
+            icon: 'location-outline' as const,
+            onPress: () => navigation.navigate('AssistantLabList'),
+          },
+        ]
+        : []),
+      {
+        label: 'Pemeriksaan Izin',
+        icon: 'mail-outline',
+        onPress: () => navigation.navigate('AssistantLeaveReviewList'),
+      },
+      {
+        label: 'Rekap Presensi',
+        icon: 'finger-print-outline',
+        onPress: () => openDockTab(navigation, 'Attendance'),
+      },
+    ]
     : [
-        {
-          label: 'Jadwal Praktikum',
-          sub: 'Lihat jadwal dan status sesi',
-          icon: 'calendar-outline',
-          onPress: () => openDockTab(navigation, 'Schedule'),
-        },
-        {
-          label: 'Pengajuan Izin',
-          sub: 'Ajukan & pantau status izin praktikum',
-          icon: 'mail-outline',
-          onPress: () => navigation.navigate('StudentLeaveList'),
-        },
-        {
-          label: 'Riwayat Presensi',
-          sub: 'Rekap kehadiran praktikan',
-          icon: 'finger-print-outline',
-          onPress: () => openDockTab(navigation, 'Attendance'),
-        },
-      ];
+      {
+        label: 'Jadwal Praktikum',
+        icon: 'calendar-outline',
+        onPress: () => openDockTab(navigation, 'Schedule'),
+      },
+      {
+        label: 'Pengajuan Izin',
+        icon: 'mail-outline',
+        onPress: () => navigation.navigate('StudentLeaveList'),
+      },
+      {
+        label: 'Riwayat Presensi',
+        icon: 'finger-print-outline',
+        onPress: () => openDockTab(navigation, 'Attendance'),
+      },
+    ];
 
   const handleLogout = async () => {
     setLocalError(null);
@@ -129,7 +119,6 @@ export function ProfileScreen({ navigation }: Props) {
 
   return (
     <Screen>
-      <RootTopBar />
       <Header title="Profil" />
 
       {activeError ? (
@@ -169,7 +158,6 @@ export function ProfileScreen({ navigation }: Props) {
           <ListRow
             key={item.label}
             title={item.label}
-            meta={item.sub}
             onPress={item.onPress}
             leading={
               <View style={styles.iconBox}>

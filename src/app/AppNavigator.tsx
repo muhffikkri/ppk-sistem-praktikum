@@ -237,6 +237,11 @@ const AssistantSessionFormScreen = lazyScreen<'AssistantSessionForm'>(
   'AssistantSessionFormScreen',
   'Memuat formulir sesi…',
 );
+const SchedulePatternScreen = lazyScreen<'SchedulePattern'>(
+  () => import('../features/assistant/SchedulePatternScreen'),
+  'SchedulePatternScreen',
+  'Memuat pola jadwal…',
+);
 const AssistantLeaveReviewListScreen = lazyScreen<'AssistantLeaveReviewList'>(
   () => import('../features/leave/AssistantLeaveReviewListScreen'),
   'AssistantLeaveReviewListScreen',
@@ -252,15 +257,15 @@ const AssistantLabFormScreen = lazyScreen<'AssistantLabForm'>(
   'AssistantLabFormScreen',
   'Memuat laboratorium…',
 );
-const AslabLabDistributionScreen = lazyScreen<'AslabLabDistribution'>(
-  () => import('../features/labs/AslabLabDistributionScreen'),
-  'AslabLabDistributionScreen',
-  'Memuat laboratorium…',
-);
 const AslabLabImportScreen = lazyScreen<'AslabLabImport'>(
   () => import('../features/labs/AslabLabImportScreen'),
   'AslabLabImportScreen',
   'Memuat laboratorium…',
+);
+const AslabInviteAssistantsScreen = lazyScreen<'AslabInviteAssistants'>(
+  () => import('../features/dashboard/AslabInviteAssistantsScreen'),
+  'AslabInviteAssistantsScreen',
+  'Memuat undangan…',
 );
 const AslabAttendanceRosterScreen = lazyScreen<'AslabAttendanceRoster'>(
   () => import('../features/dashboard/AslabAttendanceRosterScreen'),
@@ -313,11 +318,13 @@ export function AppNavigator() {
   };
 
   const [activeKey, setActiveKey] = useState('Home');
+  const [currentRoute, setCurrentRoute] = useState('DockTabs');
 
   useEffect(() => {
     const sync = (state: { index?: number; routes: any[] } | undefined) => {
       const route = state?.routes[state.index ?? 0];
       const name = route?.name ?? 'DockTabs';
+      setCurrentRoute(name);
       // Layar yang ditumpuk mempertahankan tab asalnya.
       if (name !== 'DockTabs') return;
       const tab = route?.params?.tab;
@@ -452,6 +459,10 @@ export function AppNavigator() {
                   {canManageLabMaster(user?.role) ? (
                     <Stack.Group screenOptions={{ headerShown: false }}>
                       <Stack.Screen
+                        name="SchedulePattern"
+                        component={SchedulePatternScreen}
+                      />
+                      <Stack.Screen
                         name="AssistantLabList"
                         component={AssistantLabListScreen}
                       />
@@ -460,12 +471,12 @@ export function AppNavigator() {
                         component={AssistantLabFormScreen}
                       />
                       <Stack.Screen
-                        name="AslabLabDistribution"
-                        component={AslabLabDistributionScreen}
-                      />
-                      <Stack.Screen
                         name="AslabLabImport"
                         component={AslabLabImportScreen}
+                      />
+                      <Stack.Screen
+                        name="AslabInviteAssistants"
+                        component={AslabInviteAssistantsScreen}
                       />
                       <Stack.Screen
                         name="AslabAttendanceRoster"
@@ -503,24 +514,26 @@ export function AppNavigator() {
                 </Stack.Navigator>
               </View>
 
-              <BottomDock
-                tabs={DOCK_TABS}
-                activeKey={activeKey}
-                onTabPress={onTabPress}
-                fab={
-                  actorRole === 'praktikan'
-                    ? {
-                        glyph: 'camera',
-                        label: 'Scan presensi',
-                        onPress: () => {
-                          navigation.navigate('BarcodeScan', {
-                            fromDock: true,
-                          });
-                        },
-                      }
-                    : undefined
-                }
-              />
+              {currentRoute === 'DockTabs' ? (
+                <BottomDock
+                  tabs={DOCK_TABS}
+                  activeKey={activeKey}
+                  onTabPress={onTabPress}
+                  fab={
+                    actorRole === 'praktikan'
+                      ? {
+                          glyph: 'qr-code',
+                          label: 'Scan presensi',
+                          onPress: () => {
+                            navigation.navigate('BarcodeScan', {
+                              fromDock: true,
+                            });
+                          },
+                        }
+                      : undefined
+                  }
+                />
+              ) : null}
             </View>
           </NotificationInboxProvider>
         </LeaveProvider>

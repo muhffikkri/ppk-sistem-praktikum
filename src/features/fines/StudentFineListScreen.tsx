@@ -52,7 +52,7 @@ export function StudentFineListScreen({ navigation }: Props) {
   if (loading) {
     return (
       <Screen>
-        <BackButton onPress={() => navigation.goBack()} />
+        <BackButton title="Tagihan" onPress={() => navigation.goBack()} />
 
         <SkeletonList variant="row" count={5} label="Memuat tagihan…" />
       </Screen>
@@ -62,7 +62,7 @@ export function StudentFineListScreen({ navigation }: Props) {
   if (error) {
     return (
       <Screen>
-        <BackButton onPress={() => navigation.goBack()} />
+        <BackButton title="Tagihan" onPress={() => navigation.goBack()} />
 
         <ErrorState
           title="Gagal memuat tagihan"
@@ -79,7 +79,7 @@ export function StudentFineListScreen({ navigation }: Props) {
       keyExtractor={(item) => item.id}
       header={
         <>
-          <BackButton onPress={() => navigation.goBack()} />
+          <BackButton title="Tagihan" onPress={() => navigation.goBack()} />
         </>
       }
       sectionHeader={<SectionHeader title="Daftar tagihan" />}

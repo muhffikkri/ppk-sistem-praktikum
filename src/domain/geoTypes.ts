@@ -17,19 +17,15 @@ export type DeviceFix = GeoPoint & {
   capturedAt?: string;
 };
 
+/** Lab hanya data tempat (proses bisnis asumsi 7): dipakai kelas sebagai lokasi absen. */
 export type Lab = {
   id: string;
   name: string;
   building: string;
   description: string | null;
-  /** ID atau kode mata kuliah pengampu lab (SRS-4.01–4.03). */
-  courseId?: string | null;
-  courseCode?: string | null;
   location: GeoPoint;
   /** Radius geofence presensi dalam meter. */
   radiusMeters: number;
-  /** Durasi toleransi keterlambatan dalam menit (K4 / SRS-4.02). */
-  lateToleranceMinutes?: number;
   /** Lab nonaktif tidak dipakai untuk sesi baru dan disembunyikan di peta. */
   isActive: boolean;
   createdBy: string;
@@ -42,23 +38,18 @@ export type LabInput = {
   name: string;
   building: string;
   description?: string | null;
-  courseId?: string | null;
-  courseCode?: string | null;
   latitude: number;
   longitude: number;
   radiusMeters: number;
-  lateToleranceMinutes?: number;
   isActive: boolean;
 };
 
 export type LabInputField =
   | 'name'
   | 'building'
-  | 'courseId'
   | 'latitude'
   | 'longitude'
-  | 'radiusMeters'
-  | 'lateToleranceMinutes';
+  | 'radiusMeters';
 
 export type LabInputErrors = Partial<Record<LabInputField, string>>;
 

@@ -7,7 +7,7 @@ import { BackButton, ErrorState, Screen } from '../../shared/ui';
  */
 export function LabAccessDenied({
   onBack,
-  message = 'Pengelolaan laboratorium hanya untuk Aslab yang ditugaskan pada mata kuliah terkait.',
+  message = 'Pengelolaan laboratorium hanya untuk Aslab.',
 }: {
   onBack: () => void;
   message?: string;

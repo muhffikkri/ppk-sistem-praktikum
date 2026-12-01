@@ -1,298 +1,133 @@
 /**
- * Firestore Seeder — PPK Mobile
+ * Firestore Seeder — data uji alur praktikum Struktur Data.
  *
- * Mengisi Firestore dengan data demo (user, kelas, lab, sesi) memakai
- * Firebase Admin SDK, sehingga tidak terhalang Firestore rules.
+ * Mengisi Firestore (dan akun Firebase Auth) memakai Firebase Admin SDK,
+ * sehingga tidak terhalang Firestore rules. Skenario uji: docs/skenario-pengujian.md.
  *
  * Usage:
- *   npm run seed                 # tulis ke Firestore
- *   npm run seed -- --dry-run    # cek data tanpa menulis
+ *   npm run seed                   # tulis/timpa data seed
+ *   npm run seed -- --reset        # kosongkan koleksi aplikasi dulu, lalu seed
+ *   npm run seed -- --dry-run      # cek data tanpa menulis
  *
  * Kebutuhan (.env atau environment):
  *   EXPO_PUBLIC_FIREBASE_PROJECT_ID   ID project Firebase
- *   GOOGLE_APPLICATION_CREDENTIALS    path file service account (JSON).
- *                                     Tidak perlu bila memakai emulator
- *                                     (FIRESTORE_EMULATOR_HOST).
- *   SEED_DEMO_PASSWORD                (opsional) password akun demo. Bila
- *                                     diisi, akun Firebase Auth dibuat/
- *                                     diperbarui agar bisa dipakai login.
+ *   GOOGLE_APPLICATION_CREDENTIALS    path service account (JSON); tidak perlu
+ *                                     bila memakai emulator (FIRESTORE_EMULATOR_HOST)
+ *   SEED_DEMO_PASSWORD                password semua akun seed (min. 6 karakter)
  */
 
 import { existsSync } from 'node:fs';
 import { applicationDefault, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
-import { getFirestore } from 'firebase-admin/firestore';
-import type { PracticalClass, Session, UserProfile } from '../src/domain/types';
-import { DEFAULT_CAMPUS_LABS, type Lab } from '../src/domain/geoTypes';
+import { getFirestore, type Firestore } from 'firebase-admin/firestore';
+import type { UserProfile } from '../src/domain/types';
+import { buildClasses, buildInvites, buildLabs, buildUsers, EMAIL_DOMAIN } from './seed/seedPeople';
+import { buildSchedule } from './seed/seedSchedule';
 
 if (existsSync('.env')) {
   process.loadEnvFile('.env');
 }
 
 const dryRun = process.argv.includes('--dry-run');
+const reset = process.argv.includes('--reset');
 const projectId = process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID ?? '';
 const usingEmulator = Boolean(process.env.FIRESTORE_EMULATOR_HOST);
 const demoPassword = process.env.SEED_DEMO_PASSWORD ?? '';
 
-if (!projectId) {
-  console.error(
-    '❌ EXPO_PUBLIC_FIREBASE_PROJECT_ID belum diisi. Salin .env.example menjadi .env.',
-  );
+/** Koleksi yang dikosongkan `--reset`; sama dengan yang dipakai app + worker. */
+const APP_COLLECTIONS = [
+  'assistant_invites',
+  'attendance',
+  'attendance_corrections',
+  'classes',
+  'fines',
+  'labs',
+  'leave_requests',
+  'notifications',
+  'payment_transactions',
+  'pending_placements',
+  'push_delivery',
+  'push_tokens',
+  'schedule_patterns',
+  'sessions',
+  'users',
+];
+/** Satu batch Firestore menampung paling banyak 500 operasi. */
+const MAX_BATCH_WRITES = 500;
+
+function fail(message: string): never {
+  console.error(`❌ ${message}`);
   process.exit(1);
 }
 
+if (!projectId) fail('EXPO_PUBLIC_FIREBASE_PROJECT_ID belum diisi. Salin .env.example menjadi .env.');
 if (!dryRun && !usingEmulator && !process.env.GOOGLE_APPLICATION_CREDENTIALS) {
-  console.error(
-    '❌ GOOGLE_APPLICATION_CREDENTIALS belum diisi. Unduh service account dari Firebase Console → Project settings → Service accounts → Generate new private key, simpan di luar repo atau sebagai service-account.json (sudah di-gitignore), lalu isi path-nya di .env.',
-  );
-  process.exit(1);
+  fail('GOOGLE_APPLICATION_CREDENTIALS belum diisi. Unduh service account dari Firebase Console lalu isi path-nya di .env.');
+}
+if (demoPassword.length < 6) fail('SEED_DEMO_PASSWORD wajib diisi, minimal 6 karakter.');
+
+function buildSeed(nowMs: number) {
+  const createdAt = new Date(nowMs - 21 * 24 * 60 * 60_000).toISOString();
+  const users = buildUsers(createdAt);
+  const labs = buildLabs(createdAt);
+  const classes = buildClasses(createdAt);
+  const labNames = Object.fromEntries(labs.map((lab) => [lab.id, lab.name]));
+  const schedule = buildSchedule(nowMs, classes, labNames);
+  const invites = buildInvites(createdAt);
+
+  // Tulis per koleksi dengan id dokumen tetap, sehingga seed ulang menimpa.
+  const docs: [string, string, object][] = [
+    ...users.map((user): [string, string, object] => ['users', user.uid, user]),
+    ...invites.map((invite): [string, string, object] => ['assistant_invites', invite.email, invite]),
+    ...labs.map((lab): [string, string, object] => ['labs', lab.id, lab]),
+    ...classes.map((cls): [string, string, object] => ['classes', cls.id, cls]),
+    ...withIds('schedule_patterns', schedule.patterns),
+    ...schedule.sessions.map((s): [string, string, object] => ['sessions', s.id, s]),
+    ...schedule.attendance.map((a): [string, string, object] => ['attendance', a.id, a]),
+    ...schedule.leaves.map((l): [string, string, object] => ['leave_requests', l.id, l]),
+    ...schedule.fines.map((f): [string, string, object] => ['fines', f.id, f]),
+    ...withIds('payment_transactions', schedule.payments),
+    ...withIds('pending_placements', schedule.placements),
+  ];
+  return { users, docs, schedule, classes, labs, invites };
 }
 
-if (demoPassword && demoPassword.length < 6) {
-  console.error('❌ SEED_DEMO_PASSWORD minimal 6 karakter.');
-  process.exit(1);
+function withIds(collection: string, items: Record<string, unknown>[]): [string, string, object][] {
+  return items.map(({ id, ...data }) => [collection, String(id), data]);
 }
 
-// ============================================================
-// Demo Users
-// ============================================================
+async function resetCollections(db: Firestore) {
+  for (const name of APP_COLLECTIONS) {
+    await db.recursiveDelete(db.collection(name));
+  }
+}
 
-const demoUsers: UserProfile[] = [
-  {
-    uid: 'user-praktikan-01',
-    displayName: 'Budi Santoso',
-    email: 'budi@kampus.ac.id',
-    role: 'student',
-    createdAt: new Date().toISOString(),
-  },
-  {
-    uid: 'user-praktikan-02',
-    displayName: 'Siti Rahma',
-    email: 'siti@kampus.ac.id',
-    role: 'student',
-    createdAt: new Date().toISOString(),
-  },
-  {
-    uid: 'user-praktikan-03',
-    displayName: 'Dimas Prasetyo',
-    email: 'dimas@kampus.ac.id',
-    role: 'student',
-    createdAt: new Date().toISOString(),
-  },
-  {
-    uid: 'user-asisten-01',
-    displayName: 'Asisten Lab RPL',
-    email: 'asisten.rpl@kampus.ac.id',
-    role: 'assistant',
-    createdAt: new Date().toISOString(),
-  },
-  {
-    uid: 'user-asisten-02',
-    displayName: 'Asisten Koordinator',
-    email: 'asisten.koordinator@kampus.ac.id',
-    role: 'assistant',
-    createdAt: new Date().toISOString(),
-  },
-  {
-    uid: 'user-aslab-01',
-    displayName: 'Aslab Informatika',
-    email: 'aslab@kampus.ac.id',
-    role: 'lab_assistant',
-    managedCourseIds: ['IF3121', 'IF3122'],
-    createdAt: new Date().toISOString(),
-  },
-];
-
-// ============================================================
-// Demo Classes
-// ============================================================
-
-const demoClasses: PracticalClass[] = [
-  {
-    id: 'class-praktikum-rpl-01',
-    courseCode: 'IF3121',
-    courseName: 'Praktikum Sistem Terdistribusi',
-    groupName: 'Kelas 3SE1 - Kelompok A',
-    assistantIds: ['user-asisten-01', 'user-asisten-02'],
-    participantIds: [
-      'user-praktikan-01',
-      'user-praktikan-02',
-      'user-praktikan-03',
-    ],
-    createdBy: 'user-asisten-02',
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  },
-  {
-    id: 'class-praktikum-db-01',
-    courseCode: 'IF3122',
-    courseName: 'Praktikum Basis Data Lanjut',
-    groupName: 'Kelas 3SE2 - Kelompok B',
-    assistantIds: ['user-asisten-01', 'user-asisten-02'],
-    participantIds: ['user-praktikan-01', 'user-praktikan-02'],
-    createdBy: 'user-asisten-02',
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  },
-  {
-    id: 'class-praktikum-jaringan-01',
-    courseCode: 'IF3123',
-    courseName: 'Praktikum Jaringan Komputer',
-    groupName: 'Kelas 3SE3 - Kelompok C',
-    assistantIds: ['user-asisten-01', 'user-asisten-02'],
-    participantIds: ['user-praktikan-03'],
-    createdBy: 'user-asisten-02',
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  },
-];
-
-// ============================================================
-// Demo Labs (acuan geofence presensi & peta, Sprint 3)
-// ============================================================
-
-const seededAt = new Date().toISOString();
-
-/** Mata kuliah pengampu tiap lab demo, dipakai cakupan Aslab. */
-const LAB_COURSE: Record<string, string> = {
-  'lab-rpl-32': 'IF3121',
-  'lab-rpl-31': 'IF3121',
-  'lab-database': 'IF3122',
-  'lab-ai': 'IF3122',
-  'lab-jaringan': 'IF3123',
-  'lab-sensor': 'IF3123',
-};
-
-const demoLabs: Lab[] = DEFAULT_CAMPUS_LABS.map((lab) => ({
-  id: lab.id,
-  name: lab.name,
-  building: lab.building,
-  description: lab.description ?? null,
-  courseId: LAB_COURSE[lab.id] ?? null,
-  courseCode: LAB_COURSE[lab.id] ?? null,
-  location: {
-    latitude: lab.coordinates.latitude,
-    longitude: lab.coordinates.longitude,
-  },
-  radiusMeters: lab.radiusMeters,
-  isActive: lab.isActive ?? true,
-  createdBy: 'user-asisten-02',
-  createdAt: seededAt,
-  updatedAt: seededAt,
-}));
-
-// ============================================================
-// Demo Sessions
-// ============================================================
-
-const now = new Date();
-const oneDay = 24 * 60 * 60 * 1000;
-
-const addDays = (date: Date, days: number) =>
-  new Date(date.getTime() + days * oneDay).toISOString();
-
-const demoSessions: Session[] = [
-  {
-    id: 'session-01',
-    classId: 'class-praktikum-rpl-01',
-    courseName: 'Praktikum Sistem Terdistribusi',
-    groupName: 'Kelas 3SE1 - Kelompok A',
-    title: 'Sesi 1: Pengenalan Sistem Terdistribusi',
-    lab: 'Lab 3.2 RPL · Ged B',
-    labId: 'lab-rpl-32',
-    startsAt: addDays(now, -2),
-    endsAt: addDays(now, -2),
-    status: 'closed',
-    openedAt: addDays(now, -2),
-    closedAt: addDays(now, -2),
-    participantIds: [
-      'user-praktikan-01',
-      'user-praktikan-02',
-      'user-praktikan-03',
-    ],
-    assistantIds: ['user-asisten-01', 'user-asisten-02'],
-    createdBy: 'user-asisten-01',
-    createdAt: addDays(now, -5),
-  },
-  {
-    id: 'session-02',
-    classId: 'class-praktikum-db-01',
-    courseName: 'Praktikum Basis Data Lanjut',
-    groupName: 'Kelas 3SE2 - Kelompok B',
-    title: 'Sesi 1: Normalisasi Database',
-    lab: 'Lab Database · Ged C',
-    labId: 'lab-database',
-    startsAt: addDays(now, -1),
-    endsAt: addDays(now, -1),
-    status: 'open',
-    openedAt: addDays(now, -1),
-    closedAt: null,
-    participantIds: ['user-praktikan-01', 'user-praktikan-02'],
-    assistantIds: ['user-asisten-01', 'user-asisten-02'],
-    createdBy: 'user-asisten-01',
-    createdAt: addDays(now, -4),
-  },
-  {
-    id: 'session-03',
-    classId: 'class-praktikum-jaringan-01',
-    courseName: 'Praktikum Jaringan Komputer',
-    groupName: 'Kelas 3SE3 - Kelompok C',
-    title: 'Sesi 1: Konfigurasi Router',
-    lab: 'Lab Jaringan · Ged B302',
-    labId: 'lab-jaringan',
-    startsAt: addDays(now, 1),
-    endsAt: addDays(now, 1),
-    status: 'scheduled',
-    openedAt: null,
-    closedAt: null,
-    participantIds: ['user-praktikan-03'],
-    assistantIds: ['user-asisten-01', 'user-asisten-02'],
-    createdBy: 'user-asisten-01',
-    createdAt: addDays(now, -3),
-  },
-  {
-    id: 'session-04',
-    classId: 'class-praktikum-rpl-01',
-    courseName: 'Praktikum Sistem Terdistribusi',
-    groupName: 'Kelas 3SE1 - Kelompok A',
-    title: 'Sesi 2: Client-Server Architecture',
-    lab: 'Lab 3.2 RPL · Ged B',
-    labId: 'lab-rpl-32',
-    startsAt: addDays(now, 3),
-    endsAt: addDays(now, 3),
-    status: 'scheduled',
-    openedAt: null,
-    closedAt: null,
-    participantIds: [
-      'user-praktikan-01',
-      'user-praktikan-02',
-      'user-praktikan-03',
-    ],
-    assistantIds: ['user-asisten-01', 'user-asisten-02'],
-    createdBy: 'user-asisten-01',
-    createdAt: addDays(now, -4),
-  },
-];
-
-// ============================================================
-// Seed Function
-// ============================================================
-
-async function seedAuthAccounts() {
+/** Akun @kampus.ac.id di luar seed (hasil uji daftar) ikut dihapus saat reset. */
+async function resetTestAccounts(seedUids: Set<string>) {
   const auth = getAuth();
-  for (const user of demoUsers) {
+  const stale: string[] = [];
+  let pageToken: string | undefined;
+  do {
+    const page = await auth.listUsers(1000, pageToken);
+    for (const account of page.users) {
+      if (account.email?.endsWith(`@${EMAIL_DOMAIN}`) && !seedUids.has(account.uid)) stale.push(account.uid);
+    }
+    pageToken = page.pageToken;
+  } while (pageToken);
+  if (stale.length > 0) await auth.deleteUsers(stale);
+  return stale.length;
+}
+
+async function seedAuthAccounts(users: UserProfile[]) {
+  const auth = getAuth();
+  for (const user of users) {
     try {
       const existing = await auth.getUserByEmail(user.email);
       if (existing.uid !== user.uid) {
-        console.warn(
-          `   ⚠️  ${user.email} sudah terdaftar dengan uid lain (${existing.uid}); akun Auth dilewati.`,
-        );
+        console.warn(`   ⚠️  ${user.email} sudah terdaftar dengan uid lain (${existing.uid}); dilewati.`);
         continue;
       }
-      await auth.updateUser(user.uid, {
-        password: demoPassword,
-        displayName: user.displayName,
-      });
+      await auth.updateUser(user.uid, { password: demoPassword, displayName: user.displayName });
     } catch (err) {
       if ((err as { code?: string }).code !== 'auth/user-not-found') throw err;
       await auth.createUser({
@@ -306,80 +141,41 @@ async function seedAuthAccounts() {
 }
 
 async function seed() {
-  console.log(
-    `${dryRun ? '🔎 Dry run' : '🌱 Seeding'} ke project ${projectId}${usingEmulator ? ' (emulator)' : ''}`,
-  );
-
-  const labIds = new Set(demoLabs.map((lab) => lab.id));
-  const unlinked = demoSessions.filter(
-    (session) => !session.labId || !labIds.has(session.labId),
-  );
-  if (unlinked.length > 0) {
-    throw new Error(
-      `Sesi tanpa lab yang valid: ${unlinked.map((s) => s.id).join(', ')}`,
-    );
-  }
+  const { users, docs, schedule, classes, labs, invites } = buildSeed(Date.now());
+  console.log(`${dryRun ? '🔎 Dry run' : '🌱 Seeding'} ke project ${projectId}${usingEmulator ? ' (emulator)' : ''}`);
+  if (docs.length > MAX_BATCH_WRITES) throw new Error(`Seed berisi ${docs.length} dokumen, melebihi satu batch.`);
 
   if (!dryRun) {
-    initializeApp({
-      projectId,
-      ...(usingEmulator ? {} : { credential: applicationDefault() }),
-    });
+    initializeApp({ projectId, ...(usingEmulator ? {} : { credential: applicationDefault() }) });
     const db = getFirestore();
+    const authAvailable = !usingEmulator || Boolean(process.env.FIREBASE_AUTH_EMULATOR_HOST);
+    if (reset) {
+      await resetCollections(db);
+      if (authAvailable) {
+        const removed = await resetTestAccounts(new Set(users.map((user) => user.uid)));
+        console.log(`🧹 Koleksi dikosongkan, ${removed} akun uji lama dihapus`);
+      }
+    }
     const batch = db.batch();
-
-    for (const user of demoUsers) {
-      batch.set(db.collection('users').doc(user.uid), user);
-    }
-    for (const cls of demoClasses) {
-      batch.set(db.collection('classes').doc(cls.id), cls);
-    }
-    for (const lab of demoLabs) {
-      batch.set(db.collection('labs').doc(lab.id), lab);
-    }
-    const courseCodeByClass = new Map(
-      demoClasses.map((cls) => [cls.id, cls.courseCode]),
-    );
-    for (const session of demoSessions) {
-      batch.set(db.collection('sessions').doc(session.id), {
-        ...session,
-        courseCode: courseCodeByClass.get(session.classId ?? '') ?? '',
-      });
-    }
-
+    for (const [collection, id, data] of docs) batch.set(db.collection(collection).doc(id), data);
     await batch.commit();
-
-    if (
-      demoPassword &&
-      usingEmulator &&
-      !process.env.FIREBASE_AUTH_EMULATOR_HOST
-    ) {
-      console.warn(
-        '⚠️  Auth emulator tidak aktif; akun demo tidak dibuat agar tidak menyentuh Firebase Auth asli.',
-      );
-    } else if (demoPassword) {
-      await seedAuthAccounts();
-    }
+    if (authAvailable) await seedAuthAccounts(users);
+    else console.warn('⚠️  Auth emulator tidak aktif; akun login tidak dibuat.');
   }
 
   console.log(`✅ ${dryRun ? 'Data valid' : 'Seeder selesai'}:`);
-  console.log(`   👥 ${demoUsers.length} user`);
-  console.log(`   🏫 ${demoClasses.length} kelas`);
-  console.log(`   📍 ${demoLabs.length} lab`);
-  console.log(`   📅 ${demoSessions.length} sesi`);
-  console.log('');
-  if (demoPassword) {
-    console.log('🔑 Akun demo (password = SEED_DEMO_PASSWORD):');
-    for (const user of demoUsers) {
-      console.log(
-        `   ${user.role === 'assistant' ? 'Asisten' : 'Praktikan'}: ${user.email}`,
-      );
-    }
-  } else {
-    console.log(
-      'ℹ️  Akun login tidak dibuat. Isi SEED_DEMO_PASSWORD untuk membuat akun demo di Firebase Auth.',
-    );
+  console.log(`   👥 ${users.length} akun, ${invites.length} undangan Asprak`);
+  console.log(`   🏫 ${classes.length} kelas, ${labs.length} lab, ${schedule.sessions.length} sesi`);
+  console.log(
+    `   🧾 ${schedule.attendance.length} absen, ${schedule.leaves.length} izin, ${schedule.fines.length} denda, ${schedule.payments.length} pembayaran`,
+  );
+  console.log('\n⏱️  Sesi langsung uji (WIB):');
+  const live = schedule.sessions.filter((s) => ['class-sd-b1-p3', 'class-sd-c1-p2', 'class-sd-e2-p3'].includes(s.id));
+  for (const session of live) {
+    const time = new Date(session.startsAt).toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit' });
+    console.log(`   ${session.groupName} pertemuan ${session.meetingNumber}: ${time} (${session.status})`);
   }
+  console.log('\n🔑 Semua akun memakai password SEED_DEMO_PASSWORD; daftar akun ada di docs/skenario-pengujian.md');
 }
 
 seed().catch((err) => {

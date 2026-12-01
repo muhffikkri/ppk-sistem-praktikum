@@ -13,7 +13,6 @@ function lab(id: string, name: string): Lab {
     name,
     building: 'Gedung B',
     description: null,
-    courseId: 'IF3121',
     location: { latitude: -6.2, longitude: 106.8 },
     radiusMeters: 50,
     isActive: true,
@@ -34,6 +33,7 @@ function session(
     courseName: 'Praktikum Sistem Terdistribusi',
     groupName: 'A',
     labId: 'l1',
+    toleranceMinutes: 15,
     startsAt: start.toISOString(),
     endsAt: new Date(start.getTime() + 2 * 60 * 60 * 1000).toISOString(),
     status: 'scheduled',
@@ -55,6 +55,7 @@ function cls(
     assistantIds: [],
     participantIds: [],
     labId: 'l1',
+    toleranceMinutes: 15,
     createdBy: 'asprak',
     createdAt: '',
     updatedAt: '',
@@ -131,5 +132,24 @@ describe('buildAslabSchedule (#85)', () => {
       ['l1', 'l2'],
     );
     assert.equal(summary.groups[1].state, 'empty');
+  });
+
+  it('memfilter sesi untuk bulan ini', () => {
+    const summary = buildAslabSchedule({
+      labs: [lab('l1', 'Lab A')],
+      classes: [],
+      sessions: [
+        session('in-month', new Date(2026, 10, 29, 9)),
+        session('next-month', new Date(2026, 11, 5, 9)),
+      ],
+      now: NOW,
+      filter: 'month',
+    });
+
+    assert.equal(summary.sessionCount, 1);
+    assert.deepEqual(
+      summary.groups[0].sessions.map((item) => item.id),
+      ['in-month'],
+    );
   });
 });

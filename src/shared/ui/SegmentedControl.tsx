@@ -1,4 +1,18 @@
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import {
+  type LayoutChangeEvent,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 
 import { colors, radius, spacing } from '../../theme/tokens';
 import { Text } from './Text';
@@ -17,6 +31,11 @@ export type SegmentedControlProps<T extends string> = {
   scrollable?: boolean;
 };
 
+const SLIDE_TIMING = {
+  duration: 200,
+  easing: Easing.out(Easing.cubic),
+};
+
 /** Sticker sheet Section 03 "Segmented switch": one active item on ink. */
 export function SegmentedControl<T extends string>({
   options,
@@ -25,6 +44,45 @@ export function SegmentedControl<T extends string>({
   accessibilityLabel,
   scrollable = false,
 }: SegmentedControlProps<T>) {
+  const reducedMotion = useReducedMotion();
+  const [containerWidth, setContainerWidth] = useState(0);
+
+  const selectedIndex = Math.max(
+    0,
+    options.findIndex((o) => o.value === value),
+  );
+  const count = Math.max(1, options.length);
+  const innerWidth = Math.max(0, containerWidth - spacing.xs * 2);
+  const totalGap = spacing.xs * Math.max(0, count - 1);
+  const pillWidth = innerWidth > 0 ? (innerWidth - totalGap) / count : 0;
+  const targetX = selectedIndex * (pillWidth + spacing.xs);
+
+  const pillWidthSv = useSharedValue(0);
+  const targetXSv = useSharedValue(0);
+
+  useEffect(() => {
+    pillWidthSv.value = pillWidth;
+    targetXSv.value = reducedMotion
+      ? targetX
+      : withTiming(targetX, SLIDE_TIMING);
+  }, [pillWidth, targetX, reducedMotion, pillWidthSv, targetXSv]);
+
+  const indicatorStyle = useAnimatedStyle(() => {
+    if (pillWidthSv.value <= 0) return { opacity: 0 };
+    return {
+      opacity: 1,
+      width: pillWidthSv.value,
+      transform: [{ translateX: targetXSv.value }],
+    };
+  });
+
+  const handleLayout = (e: LayoutChangeEvent) => {
+    const w = e.nativeEvent.layout.width;
+    if (w > 0 && w !== containerWidth) {
+      setContainerWidth(w);
+    }
+  };
+
   const items = options.map((option) => {
     const selected = option.value === value;
     return (
@@ -37,10 +95,11 @@ export function SegmentedControl<T extends string>({
         // (the container gap already equals the slop on both sides).
         hitSlop={2}
         onPress={() => onChange(option.value)}
-        style={[
+        style={({ pressed }) => [
           styles.item,
           scrollable ? styles.scrollItem : styles.fixedItem,
-          selected && styles.itemSelected,
+          scrollable && selected && styles.itemSelected,
+          pressed && styles.itemPressed,
         ]}
       >
         <Text
@@ -73,8 +132,13 @@ export function SegmentedControl<T extends string>({
     <View
       accessibilityRole="tablist"
       accessibilityLabel={accessibilityLabel}
+      onLayout={handleLayout}
       style={styles.container}
     >
+      <Animated.View
+        pointerEvents="none"
+        style={[styles.slidingPill, indicatorStyle]}
+      />
       {items}
     </View>
   );
@@ -89,9 +153,20 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,
+    position: 'relative',
+  },
+  slidingPill: {
+    position: 'absolute',
+    top: spacing.xs,
+    bottom: spacing.xs,
+    left: spacing.xs,
+    borderRadius: radius.lg,
+    backgroundColor: colors.ink,
   },
   scrollContent: {
+    flexGrow: 1,
     flexDirection: 'row',
+    justifyContent: 'center',
     gap: spacing.xs,
   },
   item: {
@@ -102,6 +177,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
   },
   fixedItem: { flex: 1 },
-  scrollItem: { flexShrink: 0 },
+  scrollItem: { flexGrow: 1, flexShrink: 0 },
   itemSelected: { backgroundColor: colors.ink },
+  itemPressed: { opacity: 0.72 },
 });

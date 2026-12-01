@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../app/navigation';
-import { canRequestLeave } from '../../domain/leaveRules';
+import { canRequestLeave, canResubmitLeave } from '../../domain/leaveRules';
 import type { AiClassificationResult, Session } from '../../domain/types';
 import { formatDateTime } from '../../shared/format/date';
 import {
@@ -82,12 +82,14 @@ function LeaveRequestForm({ route, navigation }: FormProps) {
     if (!session || !canLeave) return;
     const result = await vm.submitLeaveRequest({ session, reason });
     if (result.ok) {
-      setPrediction(result.data.aiPrediction);
+      setPrediction(result.data.aiPrediction ?? null);
       setSaved(true);
     }
   }
   const existing = vm.getLeaveForSession(route.params.sessionId);
-  const duplicate = existing && existing.status !== 'rejected';
+  const duplicate = existing !== undefined && !canResubmitLeave(existing);
+  const final =
+    existing?.status !== 'pending' && existing?.status !== 'approved';
   const attendance = getAttendanceForSession(route.params.sessionId);
   const canLeave = canRequestLeave(session ?? undefined, attendance, existing);
   const eligible =
@@ -97,9 +99,9 @@ function LeaveRequestForm({ route, navigation }: FormProps) {
 
   return (
     <Screen>
-      <BackButton onPress={() => navigation.goBack()} />
+      <BackButton title="Ajukan Izin" onPress={() => navigation.goBack()} />
       <Header
-        title={session?.courseName ?? 'Ajukan izin'}
+        title={session?.courseName ?? 'Praktikum'}
         description={session?.groupName}
       />
       {loading ? <LoadingState label="Memuat sesi…" /> : null}
@@ -159,8 +161,12 @@ function LeaveRequestForm({ route, navigation }: FormProps) {
               {duplicate ? (
                 <Banner
                   tone="warning"
-                  title="Pengajuan sudah ada"
-                  message="Anda sudah memiliki izin menunggu atau diterima untuk sesi ini."
+                  title={final ? 'Izin sudah selesai' : 'Pengajuan sudah ada'}
+                  message={
+                    final
+                      ? 'Izin untuk sesi ini sudah ditolak, kedaluwarsa, atau batal karena kamu sudah absen, jadi tidak bisa diajukan ulang.'
+                      : 'Anda sudah memiliki izin menunggu atau diterima untuk sesi ini.'
+                  }
                 />
               ) : null}
               <TextField

@@ -1,4 +1,5 @@
-import type { AttendanceRecord } from '../../domain/types';
+import { normalizeToleranceMinutes } from '../../domain/lateToleranceRules';
+import type { AttendanceRecord, PracticalClass } from '../../domain/types';
 
 type TimestampLike = { toDate: () => Date };
 
@@ -32,4 +33,29 @@ export function normalizeAttendanceRecord(
         ? (checkedInAt as TimestampLike).toDate().toISOString()
         : (checkedInAt as string),
   } as AttendanceRecord;
+}
+
+const asStringList = (value: unknown): string[] =>
+  Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === 'string')
+    : [];
+
+/** Dokumen `classes/{id}` dengan field pasti; toleransi lama/kosong jadi 15. */
+export function normalizePracticalClass(
+  id: string,
+  data: Record<string, unknown>,
+): PracticalClass {
+  return {
+    id,
+    courseCode: asOptionalString(data.courseCode) ?? '',
+    courseName: asOptionalString(data.courseName) ?? '',
+    groupName: asOptionalString(data.groupName) ?? '',
+    labId: asOptionalString(data.labId),
+    assistantIds: asStringList(data.assistantIds),
+    participantIds: asStringList(data.participantIds),
+    toleranceMinutes: normalizeToleranceMinutes(data.toleranceMinutes),
+    createdBy: asOptionalString(data.createdBy) ?? '',
+    createdAt: asIso(data.createdAt),
+    updatedAt: asIso(data.updatedAt),
+  };
 }

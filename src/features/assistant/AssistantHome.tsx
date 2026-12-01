@@ -8,8 +8,9 @@ import { openDockTab } from '../../app/openDockTab';
 import { upcomingSessionsToday } from '../../domain/sessionPreviews';
 import { isWithinOpenWindow } from '../../domain/sessionRules';
 import type { Session } from '../../domain/types';
-import { colors, radius, spacing } from '../../theme/tokens';
+import { colors, radius, shadow, spacing } from '../../theme/tokens';
 import {
+  Avatar,
   Banner,
   Button,
   Card,
@@ -17,38 +18,26 @@ import {
   ConfirmSheet,
   EmptyState,
   ErrorState,
-  Header,
   QuickActionGrid,
   Screen,
   SectionHeader,
   SkeletonList,
-  StatCard,
-  StatRow,
   StatusBadge,
   Text,
-  type BadgeTone,
-  type IconName,
   type QuickAction,
 } from '../../shared/ui';
-import { formatWeekdayDayMonth } from '../../shared/format/date';
+import { formatSessionDate } from '../../shared/format/date';
 import { useTransientFeedback } from '../../shared/navigation/useTransientFeedback';
 import { useMinuteClock } from '../../shared/time/useMinuteClock';
 import { useAssistantSessionsViewModel, useAuth } from '../../state';
-import { SessionAttendancePreviewCard } from '../attendance/SessionAttendancePreviewCard';
-import { buildSessionAttendanceGroup } from '../attendance/sessionAttendanceGroups';
 import { useAssistantLeaveViewModel } from '../leave/useAssistantLeaveViewModel';
 import { RootTopBar } from '../shell/RootTopBar';
 import { formatTimeRange } from '../student/formatters';
-import {
-  sessionStatusLabel,
-  sessionStatusTone,
-} from './components/AssistantSessionCard';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'DockTabs'>;
 
-// Beranda hanya cuplikan; daftar lengkapnya ada di halaman Jadwal/Presensi.
 const UPCOMING_PREVIEW_LIMIT = 2;
-const ATTENDANCE_PREVIEW_LIMIT = 2;
+const MONTH_SHORT = new Intl.DateTimeFormat('id-ID', { month: 'short' });
 
 /** "A" -> "Kelas A", tanpa menggandakan "Kelas" pada data yang sudah lengkap. */
 function classLabel(groupName: string): string {
@@ -61,30 +50,6 @@ function classLabel(groupName: string): string {
   return `Kelas ${name}`;
 }
 
-function HeroHighlight({
-  icon,
-  label,
-  value,
-}: {
-  icon: IconName;
-  label: string;
-  value: string;
-}) {
-  return (
-    <View style={styles.heroHighlightRow}>
-      <Ionicons name={icon} size={18} color={colors.lime} />
-      <View style={styles.heroHighlightText}>
-        <Text variant="overline" tone="onDarkMuted" numberOfLines={1}>
-          {label}
-        </Text>
-        <Text variant="bodyStrong" tone="onDark" numberOfLines={2}>
-          {value}
-        </Text>
-      </View>
-    </View>
-  );
-}
-
 function UpcomingSessionCard({
   session,
   onPress,
@@ -92,40 +57,37 @@ function UpcomingSessionCard({
   session: Session;
   onPress: () => void;
 }) {
-  const isActive = session.status === 'open';
-  const tone: BadgeTone = isActive
-    ? 'violet'
-    : sessionStatusTone[session.status];
   return (
     <Card
       onPress={onPress}
       accessibilityHint="Membuka detail sesi"
-      style={[styles.scheduleCard, isActive && styles.scheduleCardActive]}
+      style={styles.scheduleCard}
     >
-      {isActive ? (
-        <View
-          accessible={false}
-          style={styles.scheduleAccent}
-          importantForAccessibility="no"
-        />
-      ) : null}
+      <View style={styles.dateTile}>
+        <Text variant="captionStrong" tone="violet">
+          {new Date(session.startsAt).getDate()}
+        </Text>
+        <Text variant="caption" tone="muted">
+          {MONTH_SHORT.format(new Date(session.startsAt))}
+        </Text>
+      </View>
       <View style={styles.scheduleText}>
         <Text variant="bodyStrong" numberOfLines={1}>
-          {`${formatTimeRange(session.startsAt, session.endsAt)} · ${session.courseName}`}
+          {session.courseName}
         </Text>
-        <Text
-          variant="caption"
-          tone={isActive ? 'violet' : 'muted'}
-          numberOfLines={1}
-        >
-          {[session.groupName, session.title, session.lab]
+        <Text variant="caption" tone="muted" numberOfLines={1}>
+          {[
+            session.groupName,
+            session.title,
+            formatTimeRange(session.startsAt, session.endsAt),
+          ]
             .filter(Boolean)
             .join(' · ')}
         </Text>
       </View>
       <StatusBadge
-        label={isActive ? 'Berlangsung' : sessionStatusLabel[session.status]}
-        tone={tone}
+        label={session.status === 'open' ? 'Berlangsung' : 'Terjadwal'}
+        tone={session.status === 'open' ? 'violet' : 'lime'}
       />
     </Card>
   );
@@ -157,7 +119,7 @@ export function AssistantHome({ navigation }: { navigation: Nav }) {
         <ErrorState
           title="Gagal memuat sesi"
           message={vm.error}
-          hint="Periksa koneksi internet lalu coba lagi. Sesi yang tersimpan akan muncul kembali."
+          hint="Periksa koneksi internet lalu coba lagi"
           onRetry={vm.retry}
         />
       </Screen>
@@ -174,7 +136,6 @@ export function AssistantHome({ navigation }: { navigation: Nav }) {
     );
   };
   const todaySessions = vm.sessions.filter((s) => isSameDay(s.startsAt));
-  const todayLabel = formatWeekdayDayMonth(today);
 
   const byStart = [...vm.sessions].sort(
     (a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime(),
@@ -193,29 +154,12 @@ export function AssistantHome({ navigation }: { navigation: Nav }) {
       vm.getClassById(active.classId ?? '')?.participantIds ??
       [])
     : [];
-  const absent = Math.max(0, participants.length - records.length);
-  const pendingHere = active
-    ? pending.filter((r) => r.sessionId === active.id).length
-    : 0;
-  // Hero sudah menampilkan sesi aktif/terdekat, jadi cuplikan ini hanya sesi
-  // setelahnya pada hari yang sama.
+
   const upcomingPreview = upcomingSessionsToday(
     vm.sessions.filter((session) => session.id !== active?.id),
     today,
     UPCOMING_PREVIEW_LIMIT,
   );
-  const attendanceGroups = byStart
-    .map((session) =>
-      buildSessionAttendanceGroup(
-        session,
-        vm.getAttendanceForSession(session.id),
-      ),
-    )
-    .filter((group) => group.records.length > 0)
-    .sort(
-      (a, b) => Date.parse(b.session.startsAt) - Date.parse(a.session.startsAt),
-    );
-  const attendancePreview = attendanceGroups.slice(0, ATTENDANCE_PREVIEW_LIMIT);
 
   const run = async (kind: 'open' | 'close') => {
     if (!active || busy) return;
@@ -233,58 +177,85 @@ export function AssistantHome({ navigation }: { navigation: Nav }) {
             title: kind === 'open' ? 'Sesi dibuka' : 'Sesi ditutup',
             message: active.courseName,
           }
-        : { tone: 'danger', title: 'Aksi gagal', message: result.message },
+        : {
+            tone: 'danger',
+            title: kind === 'open' ? 'Sesi gagal dibuka' : 'Sesi gagal ditutup',
+            message: result.message,
+          },
     );
   };
 
+  const displayName = user?.displayName?.trim() || 'Asprak';
+
   const quickActions: QuickAction[] = [
     {
-      key: 'map',
-      icon: 'map-outline',
-      label: 'Peta Lab',
-      tone: 'violet',
-      onPress: () => navigation.navigate('LabMaps'),
+      key: 'sessions',
+      icon: 'calendar-outline',
+      label: 'Semua sesi',
+      tone: 'lime',
+      onPress: () => navigation.navigate('AssistantAllSessions'),
     },
     {
-      key: 'class',
-      icon: 'people-outline',
-      label: 'Kelola Kelas',
+      key: 'classes',
+      icon: 'school-outline',
+      label: 'Daftar kelas',
       tone: 'blue',
       onPress: () => navigation.navigate('AssistantClassList'),
     },
     {
-      key: 'new',
-      icon: 'add-circle-outline',
-      label: 'Buat Sesi',
-      tone: 'lime',
-      onPress: () => navigation.navigate('AssistantSessionForm', {}),
+      key: 'maps',
+      icon: 'map-outline',
+      label: 'Peta lab',
+      tone: 'violet',
+      onPress: () => navigation.navigate('LabMaps'),
     },
     {
       key: 'leave',
-      icon: 'clipboard-outline',
-      label: 'Periksa Izin',
+      icon: 'document-text-outline',
+      label: 'Periksa izin',
       tone: 'pink',
       dot: pending.length > 0,
       onPress: () => navigation.navigate('AssistantLeaveReviewList'),
     },
-    {
-      key: 'all',
-      icon: 'time-outline',
-      label: 'Semua Sesi',
-      tone: 'neutral',
-      onPress: () => navigation.navigate('AssistantAllSessions'),
-    },
   ];
 
   return (
-    <Screen>
+    <Screen
+      refreshing={vm.loading || leave.loading}
+      onRefresh={() => {
+        vm.retry();
+        leave.retry();
+      }}
+    >
       {topBar}
       <View style={styles.feed}>
-        <Header
-          eyebrow={todayLabel}
-          title={user?.displayName?.trim() || 'Asisten'}
-          trailing={<StatusBadge label="Asisten Praktikum" tone="lavender" />}
-        />
+        <Card
+          accessibilityLabel="Buka profil"
+          accessibilityHint="Membuka layar profil dan pengaturan akun"
+          onPress={() => openDockTab(navigation, 'Profile')}
+          style={styles.profileCard}
+        >
+          <CardContent>
+            <View style={styles.profileRow}>
+              <Avatar name={displayName} size={44} tone="lavender" />
+              <View style={styles.profileText}>
+                <View style={styles.profileTitleRow}>
+                  <Text
+                    variant="bodyStrong"
+                    numberOfLines={1}
+                    style={styles.profileName}
+                  >
+                    {displayName}
+                  </Text>
+                  <StatusBadge label="Asprak" tone="lavender" />
+                </View>
+                <Text variant="caption" tone="muted" numberOfLines={1}>
+                  {user?.email || 'Akun Asprak'}
+                </Text>
+              </View>
+            </View>
+          </CardContent>
+        </Card>
 
         {feedback ? (
           <Banner
@@ -297,8 +268,8 @@ export function AssistantHome({ navigation }: { navigation: Nav }) {
 
         {active ? (
           <Card
-            variant="heroInk"
-            accessibilityLabel="Detail sesi aktif"
+            variant="heroViolet"
+            accessibilityLabel={`Detail sesi ${active.courseName}`}
             accessibilityHint="Membuka detail sesi"
             onPress={() =>
               navigation.navigate('AssistantSessionDetail', {
@@ -306,7 +277,7 @@ export function AssistantHome({ navigation }: { navigation: Nav }) {
               })
             }
           >
-            <CardContent>
+            <View style={styles.heroContent}>
               <View style={styles.heroTopRow}>
                 <StatusBadge
                   label={
@@ -314,92 +285,122 @@ export function AssistantHome({ navigation }: { navigation: Nav }) {
                       ? 'Sesi berlangsung'
                       : 'Sesi berikutnya'
                   }
-                  tone={active.status === 'open' ? 'violet' : 'lavender'}
+                  tone={active.status === 'open' ? 'violet' : 'lime'}
                 />
+                <View style={styles.heroDateTime}>
+                  <Text
+                    variant="caption"
+                    tone="onDarkMuted"
+                    numberOfLines={1}
+                    style={styles.heroDate}
+                  >
+                    {formatSessionDate(active.startsAt)}
+                  </Text>
+                  <Text
+                    variant="captionStrong"
+                    tone="onDark"
+                    numberOfLines={1}
+                    style={styles.heroTime}
+                  >
+                    {formatTimeRange(active.startsAt, active.endsAt)}
+                  </Text>
+                </View>
               </View>
-              <Text variant="title" tone="onDark" numberOfLines={2}>
-                {active.courseName}
-              </Text>
-              <View style={styles.heroHighlights}>
-                <HeroHighlight
-                  icon="book-outline"
-                  label="Pertemuan"
-                  value={active.title ?? active.groupName}
-                />
-                <HeroHighlight
-                  icon="people-outline"
-                  label="Kelas"
-                  value={classLabel(active.groupName)}
-                />
-                <HeroHighlight
-                  icon="time-outline"
-                  label="Jam"
-                  value={formatTimeRange(active.startsAt, active.endsAt)}
-                />
-                <HeroHighlight
-                  icon="location-outline"
-                  label="Tempat praktikum"
-                  value={active.lab ?? 'Belum ditentukan'}
-                />
+
+              <View style={styles.heroTitle}>
+                <View style={styles.heroTitleRow}>
+                  <Text
+                    variant="subtitle"
+                    tone="onDark"
+                    numberOfLines={2}
+                    style={styles.heroCourseName}
+                  >
+                    {active.courseName}
+                  </Text>
+                  {active.groupName ? (
+                    <StatusBadge
+                      label={classLabel(active.groupName)}
+                      tone="lime"
+                    />
+                  ) : null}
+                </View>
+                {active.title ? (
+                  <Text variant="body" tone="onDarkMuted" numberOfLines={2}>
+                    {active.title}
+                  </Text>
+                ) : null}
               </View>
-              <StatCard
-                variant="ink"
-                value={records.length}
-                suffix={`/ ${participants.length}`}
-                label="Praktikan hadir"
-              />
-              <StatRow>
-                <StatCard
-                  variant="panel"
-                  value={pendingHere}
-                  label="Izin menunggu"
+
+              <View style={styles.heroLabCard}>
+                <Ionicons
+                  name="business-outline"
+                  size={16}
+                  color={colors.onPrimary}
                 />
-                <StatCard variant="panel" value={absent} label="Belum hadir" />
-              </StatRow>
-              <Button
-                label={
-                  active.status === 'scheduled' ? 'Buka sesi' : 'Tutup sesi'
-                }
-                variant="outline"
-                icon="chevron-forward-outline"
-                loading={busy}
-                disabled={active.status === 'scheduled' && !canOpenActive}
-                onPress={() =>
-                  active.status === 'scheduled'
-                    ? run('open')
-                    : setConfirmClose(true)
-                }
-              />
-            </CardContent>
+                <Text
+                  variant="captionStrong"
+                  tone="onDark"
+                  numberOfLines={1}
+                  style={styles.heroLabText}
+                >
+                  {active.lab ?? 'Lab belum ditentukan'}
+                </Text>
+              </View>
+
+              <View style={styles.heroActionRow}>
+                <View style={styles.heroStatPill}>
+                  <Ionicons name="people" size={14} color={colors.lime} />
+                  <Text variant="captionStrong" tone="onDark">
+                    {`Hadir ${records.length}/${participants.length}`}
+                  </Text>
+                </View>
+
+                {active.status === 'open' ? (
+                  <Button
+                    label="Tutup sesi"
+                    size="sm"
+                    variant="destructive"
+                    onPress={() => setConfirmClose(true)}
+                  />
+                ) : canOpenActive ? (
+                  <Button
+                    label="Buka sesi"
+                    size="sm"
+                    variant="accent"
+                    loading={busy}
+                    onPress={() => run('open')}
+                  />
+                ) : (
+                  <Text variant="caption" tone="onDarkMuted">
+                    Dibuka saat sesi dimulai
+                  </Text>
+                )}
+              </View>
+            </View>
           </Card>
         ) : (
           <EmptyState
             icon="calendar-outline"
             title="Belum ada sesi"
-            description="Buat sesi praktikum dari kelas yang kamu kelola."
+            description="Jadwal kelasmu dibuat Aslab lewat pola mingguan"
             action={
               <Button
-                label="Buat sesi"
+                label="Lihat kelas"
                 variant="primary"
-                onPress={() => navigation.navigate('AssistantSessionForm', {})}
+                onPress={() => navigation.navigate('AssistantClassList')}
               />
             }
           />
         )}
 
-        <View style={styles.section}>
-          <View style={styles.headerRow}>
-            <Text variant="bodyStrong">Pintasan Cepat</Text>
-          </View>
-          <QuickActionGrid actions={quickActions} />
-        </View>
+        <QuickActionGrid actions={quickActions} columns={2} />
 
         {upcomingPreview.length > 0 ? (
           <View style={styles.section}>
             <SectionHeader
               title="Sesi selanjutnya hari ini"
               actionLabel="Lihat semua"
-              onAction={() => navigation.navigate('AssistantAllSessions')}
+              onAction={() => openDockTab(navigation, 'Schedule')}
             />
             {upcomingPreview.map((session) => (
               <UpcomingSessionCard
@@ -415,35 +416,10 @@ export function AssistantHome({ navigation }: { navigation: Nav }) {
           </View>
         ) : null}
 
-        {attendancePreview.length > 0 ? (
-          <View style={styles.section}>
-            <SectionHeader
-              title={`Presensi terbaru (${attendanceGroups.length})`}
-              actionLabel="Lihat semua"
-              onAction={() => openDockTab(navigation, 'Attendance')}
-            />
-            {attendancePreview.map((group) => (
-              <SessionAttendancePreviewCard
-                key={group.session.id}
-                session={group.session}
-                presentCount={group.records.length}
-                onTimeCount={group.onTime}
-                lateCount={group.late}
-                attendees={group.preview}
-                onPress={() =>
-                  navigation.navigate('AssistantAttendanceRoster', {
-                    sessionId: group.session.id,
-                  })
-                }
-              />
-            ))}
-          </View>
-        ) : null}
-
         <ConfirmSheet
           visible={confirmClose}
           title="Tutup sesi?"
-          description="Praktikan tidak bisa presensi lagi setelah sesi ditutup."
+          description="Praktikan tidak bisa absen lagi setelah sesi ditutup"
           confirmLabel="Tutup sesi"
           tone="danger"
           loading={busy}
@@ -458,54 +434,85 @@ export function AssistantHome({ navigation }: { navigation: Nav }) {
 const styles = StyleSheet.create({
   feed: { gap: spacing.xl },
   section: { gap: spacing.sm },
-  headerRow: {
+
+  profileCard: {
+    backgroundColor: colors.panel,
+    borderRadius: radius['2xl'],
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    ...shadow.card,
+  },
+  profileRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: spacing.md,
+  },
+  profileText: { flex: 1, gap: spacing.xs },
+  profileTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: spacing.sm,
   },
+  profileName: { flexShrink: 1 },
 
+  heroContent: { padding: spacing.lg, gap: spacing.md },
   heroTopRow: {
     flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  heroDateTime: { alignItems: 'flex-end', flexShrink: 1 },
+  heroDate: { textAlign: 'right' },
+  heroTime: { flexShrink: 1, textAlign: 'right' },
+  heroTitle: { gap: spacing.xs },
+  heroTitleRow: {
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.sm,
   },
-  heroHighlights: {
-    gap: spacing.sm,
-    padding: spacing.md,
-    borderRadius: radius['2xl'],
-    backgroundColor: colors.onInkSubtle,
-  },
-  heroHighlightRow: {
+  heroCourseName: { flex: 1 },
+  heroLabCard: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.md,
+    backgroundColor: colors.onInkRaised,
   },
-  heroHighlightText: { flex: 1, gap: 2, minWidth: 0 },
-
+  heroLabText: { flex: 1 },
+  heroActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    marginTop: spacing.xs,
+  },
+  heroStatPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: radius.full,
+    backgroundColor: colors.onInkRaised,
+  },
   scheduleCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    padding: spacing.md,
+    padding: spacing.sm,
   },
-  scheduleCardActive: {
-    borderColor: colors.lavender,
-    borderWidth: 1,
-    paddingLeft: spacing.lg,
+  dateTile: {
+    width: 44,
+    minHeight: 48,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
   },
-  scheduleAccent: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    bottom: 0,
-    width: 4,
-    // iOS cards no longer clip children (so the shadow can render); keep the
-    // accent visually inside the rounded corner explicitly.
-    borderTopLeftRadius: radius['3xl'],
-    borderBottomLeftRadius: radius['3xl'],
-    backgroundColor: colors.violet,
-  },
-  scheduleText: { flex: 1, gap: spacing.xs, minWidth: 0 },
+  scheduleText: { flex: 1, gap: spacing.xs },
 });

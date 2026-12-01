@@ -25,6 +25,12 @@ import { Platform } from 'react-native';
 
 import { isAssistantRole } from '../domain/asprakScope';
 import { normalizeNim, NIM_INVALID } from '../domain/nim';
+import {
+  COHORT_INVALID,
+  STUDENT_CLASS_INVALID,
+  normalizeCohort,
+  normalizeStudentClass,
+} from '../domain/studentGroup';
 import type {
   ActionFailureReason,
   AsyncActionResult,
@@ -35,6 +41,7 @@ import type {
 } from '../domain/types';
 import { hasAssistantInvite } from '../services/firestore/assistantInviteService';
 import { logServiceError } from '../services/firestore/serviceLog';
+import { claimPendingPlacements } from '../services/sessionServer/enrollment';
 import { auth, db, isFirebaseConfigured } from '../services/firebase';
 import {
   disablePushBeforeLogout,
@@ -385,6 +392,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       email: string;
       password: string;
       nim: string;
+      studentClass: string;
+      cohort: string;
     }): Promise<AsyncActionResult> => {
       setError(null);
 
@@ -398,9 +407,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const trimmedName = input.displayName.trim();
       const normalizedEmail = input.email.trim().toLowerCase();
       const nim = normalizeNim(input.nim);
+      const studentClass = normalizeStudentClass(input.studentClass);
+      const cohort = normalizeCohort(input.cohort);
 
       if (!nim) {
         const message = NIM_INVALID;
+        setError(message);
+        return { ok: false, reason: 'validation_error', message };
+      }
+      if (!studentClass || !cohort) {
+        const message = studentClass ? COHORT_INVALID : STUDENT_CLASS_INVALID;
         setError(message);
         return { ok: false, reason: 'validation_error', message };
       }
@@ -435,11 +451,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           email: normalizedEmail,
           role: 'student',
           nim,
+          studentClass,
+          cohort,
           managedCourseIds: [],
           createdAt: new Date().toISOString(),
         };
 
         await setDoc(doc(db, 'users', credential.user.uid), profile);
+        // Penempatan menunggu diambil di latar; gagal tidak menggagalkan registrasi.
+        void claimPendingPlacements();
         setUser(profile);
         setAuthStatus('authenticated');
         return { ok: true };
@@ -502,6 +522,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         await setDoc(doc(db, 'users', currentUser.uid), profile);
         await updateProfile(currentUser, { displayName: profile.displayName });
+        if (role === 'student') void claimPendingPlacements();
 
         setUser(profile);
         setNeedsRoleSelection(false);

@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
-import { colors, radius, spacing } from '../../theme/tokens';
+import { colors, radius, shadow, spacing } from '../../theme/tokens';
 import { Card } from './Card';
 import type { IconName } from './IconButton';
 import { NotificationDot } from './NotificationDot';
@@ -19,67 +19,117 @@ export type QuickAction = {
   onPress: () => void;
 };
 
-const TONE: Record<QuickActionTone, { bg: string; fg: string }> = {
-  violet: { bg: colors.lavenderSubtle, fg: colors.violet },
-  blue: { bg: colors.blueSoft, fg: colors.blue },
-  lime: { bg: colors.lime, fg: colors.ink },
-  pink: { bg: colors.pink, fg: colors.pinkInk },
-  neutral: { bg: colors.surface, fg: colors.inkMuted },
+const TONE: Record<
+  QuickActionTone,
+  { bg: string; border: string; fg: string }
+> = {
+  violet: {
+    bg: colors.lavenderSubtle,
+    border: colors.lavender,
+    fg: colors.violet,
+  },
+  blue: {
+    bg: colors.blueSoft,
+    border: colors.blueBorder,
+    fg: colors.blue,
+  },
+  lime: {
+    bg: colors.limeSoft,
+    border: colors.limeBorder,
+    fg: colors.limeInk,
+  },
+  pink: {
+    bg: colors.pinkSoft,
+    border: colors.pinkBorder,
+    fg: colors.pinkInk,
+  },
+  neutral: {
+    bg: colors.surface,
+    border: colors.border,
+    fg: colors.inkMuted,
+  },
 };
+
+const DEFAULT_COLUMNS = 3;
 
 function QuickActionItem({ icon, label, tone, dot, onPress }: QuickAction) {
   const t = TONE[tone];
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={dot ? `${label}, ada notifikasi belum dibaca` : label}
+    <Card
       onPress={onPress}
-      style={({ pressed }) => [styles.item, pressed && styles.itemPressed]}
+      accessibilityLabel={dot ? `${label}, ada notifikasi belum dibaca` : label}
+      style={[
+        styles.tile,
+        { backgroundColor: t.bg, borderColor: t.border },
+      ]}
     >
-      <View style={[styles.icon, { backgroundColor: t.bg }]}>
-        <Ionicons name={icon} size={20} color={t.fg} />
+      <View style={styles.iconWrap}>
+        <Ionicons name={icon} size={26} color={t.fg} />
         {dot ? <NotificationDot /> : null}
       </View>
-      <Text variant="captionStrong" numberOfLines={1} style={styles.label}>
+      <Text
+        variant="captionStrong"
+        numberOfLines={1}
+        style={[styles.label, { color: t.fg }]}
+      >
         {label}
       </Text>
-    </Pressable>
+    </Card>
   );
 }
 
-/** Baris pintasan beranda: ikon bertone di atas label pendek. */
-export function QuickActionGrid({ actions }: { actions: QuickAction[] }) {
+/** Grid pintasan beranda bergaya ubin pastel 3 kolom (selaras lintas peran). */
+export function QuickActionGrid({
+  actions,
+  columns = DEFAULT_COLUMNS,
+}: {
+  actions: QuickAction[];
+  columns?: number;
+}) {
+  const rows: QuickAction[][] = [];
+  for (let i = 0; i < actions.length; i += columns) {
+    rows.push(actions.slice(i, i + columns));
+  }
+
   return (
-    <Card variant="panel" interactive={false} style={styles.grid}>
-      {actions.map((action) => (
-        <QuickActionItem {...action} key={action.key} />
+    <View style={styles.grid}>
+      {rows.map((row, rowIndex) => (
+        <View key={rowIndex} style={styles.row}>
+          {row.map((action) => (
+            <QuickActionItem {...action} key={action.key} />
+          ))}
+        </View>
       ))}
-    </Card>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   grid: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    padding: spacing.md,
-    gap: spacing.xs,
+    gap: spacing.sm,
   },
-  item: {
+  row: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  tile: {
     flex: 1,
     alignItems: 'center',
-    gap: spacing.xs,
-    borderRadius: radius.md,
-    paddingVertical: spacing.xs,
+    justifyContent: 'center',
+    gap: spacing.sm,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.xs,
+    minHeight: 88,
+    borderRadius: radius['2xl'],
+    borderWidth: 1,
+    ...shadow.card,
   },
-  itemPressed: { opacity: 0.6 },
-  icon: {
+  iconWrap: {
     position: 'relative',
-    width: 44,
-    height: 44,
-    borderRadius: radius.md,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  label: { textAlign: 'center' },
+  label: {
+    textAlign: 'center',
+  },
 });

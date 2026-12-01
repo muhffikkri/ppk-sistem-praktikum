@@ -14,10 +14,7 @@ import {
   createClass,
   updateClass,
   deleteClass,
-  addParticipantByEmail,
   removeParticipant,
-  createSession,
-  updateSession,
   cancelSession,
   openSession,
   closeSession,
@@ -30,6 +27,7 @@ import {
   chunkIds,
   MAX_RULE_ACCESS_IN_VALUES,
 } from '../services/firestore/batching';
+import { canHaveAttendance } from '../domain/sessionWindow';
 import { db } from '../services/firebase';
 import { logServiceError } from '../services/firestore/serviceLog';
 import {
@@ -39,8 +37,17 @@ import {
   AttendanceRecord,
   AsyncActionResult,
   ClassInput,
-  SessionInput,
 } from '../domain/types';
+import {
+  createReplacementSession,
+  rescheduleSession,
+  type MeetingInput,
+} from '../services/sessionServer/scheduleActions';
+import {
+  placeStudents,
+  type PlacementRequest,
+  type PlacementResult,
+} from '../services/sessionServer/enrollment';
 import { useAuth } from './AuthContext';
 
 const unauthenticated = (): {
@@ -55,6 +62,10 @@ const unauthenticated = (): {
 
 // Shared empty result so sessions without attendance keep a stable reference.
 const NO_RECORDS: AttendanceRecord[] = [];
+
+/** Layar hanya butuh berhasil/gagal; data dari worker tidak dipakai. */
+const toVoid = (result: AsyncActionResult<unknown>): AsyncActionResult =>
+  result.ok ? { ok: true } : result;
 
 const forbidden = (): {
   ok: false;
@@ -76,16 +87,22 @@ export type AssistantSessionsViewModel = {
   getAttendanceForSession: (sessionId: string) => AttendanceRecord[];
   openSession: (sessionId: string) => Promise<AsyncActionResult>;
   closeSession: (sessionId: string) => Promise<AsyncActionResult>;
-  createSession: (input: SessionInput) => Promise<AsyncActionResult<string>>;
-  updateSession: (
+  rescheduleSession: (
     sessionId: string,
-    input: SessionInput,
+    meeting: MeetingInput,
   ) => Promise<AsyncActionResult>;
-  cancelSession: (sessionId: string) => Promise<AsyncActionResult>;
-  addParticipantByEmail: (
+  createReplacementSession: (
+    originalSessionId: string,
+    meeting: MeetingInput,
+  ) => Promise<AsyncActionResult>;
+  cancelSession: (
+    sessionId: string,
+    reason: string,
+  ) => Promise<AsyncActionResult>;
+  placeStudents: (
     classId: string,
-    email: string,
-  ) => Promise<AsyncActionResult>;
+    request: PlacementRequest,
+  ) => Promise<AsyncActionResult<PlacementResult>>;
   removeParticipant: (
     classId: string,
     studentUid: string,
@@ -205,13 +222,20 @@ export const AssistantSessionsProvider = ({
   const [retryCounter, setRetryCounter] = useState(0);
   const attendanceUnsubsRef = useRef<Map<string, () => void>>(new Map());
   const studentsCacheRef = useRef<Map<string, UserProfile>>(new Map());
+  const lastUidRef = useRef<string | undefined>(undefined);
   const classesReadyRef = useRef(false);
   const sessionsReadyRef = useRef(false);
 
+  // Aslab mengelola semua kelas (proses bisnis asumsi 3); Asprak hanya kelasnya.
+  const seesAllClasses = user?.role === 'lab_assistant';
+
   // Set up real-time listeners scoped to the signed-in assistant.
   useEffect(() => {
-    // Profil praktikan milik akun sebelumnya tidak boleh terbawa ke akun lain.
-    studentsCacheRef.current.clear();
+    // Profil praktikan dan state milik akun sebelumnya tidak boleh terbawa ke akun lain.
+    if (lastUidRef.current !== user?.uid) {
+      studentsCacheRef.current.clear();
+      lastUidRef.current = user?.uid;
+    }
 
     if (!enabled) {
       dispatch({ type: 'RESET' });
@@ -226,8 +250,10 @@ export const AssistantSessionsProvider = ({
 
     classesReadyRef.current = false;
     sessionsReadyRef.current = false;
+    // Reset sesi/kelas/presensi akun lama sebelum listener baru aktif agar tidak
+    // memicu query attendance dengan sesi milik akun sebelumnya (permission-denied).
+    dispatch({ type: 'RESET' });
     dispatch({ type: 'SET_LOADING', loading: true });
-    dispatch({ type: 'SET_ERROR', error: null });
 
     const loadStudentsDirectory = async (classes: PracticalClass[]) => {
       const ids = new Set<string>();
@@ -295,6 +321,7 @@ export const AssistantSessionsProvider = ({
         dispatch({ type: 'SET_ERROR', error: msg });
         dispatch({ type: 'SET_LOADING', loading: false });
       },
+      seesAllClasses,
     );
 
     const sessionsUnsubscribe = subscribeSessions(
@@ -313,9 +340,18 @@ export const AssistantSessionsProvider = ({
       classesUnsubscribe();
       sessionsUnsubscribe();
     };
-  }, [enabled, user?.uid, retryCounter]);
+  }, [enabled, user?.uid, seesAllClasses, retryCounter]);
 
-  const sessionIds = state.sessions.map((s) => s.id).join(',');
+  const sessionIds = user?.uid
+    ? state.sessions
+        .filter(
+          (s) =>
+            (s.assistantIds ?? []).includes(user.uid) &&
+            canHaveAttendance(s.status),
+        )
+        .map((s) => s.id)
+        .join(',')
+    : '';
 
   // One attendance listener per rules-safe chunk instead of one per session.
   // Only chunks whose membership changed are resubscribed; each snapshot
@@ -405,21 +441,24 @@ export const AssistantSessionsProvider = ({
         enabled ? openSession(sessionId) : Promise.resolve(forbidden()),
       closeSession: (sessionId: string) =>
         enabled ? closeSession(sessionId) : Promise.resolve(forbidden()),
-      createSession: (input: SessionInput) =>
-        !enabled
-          ? Promise.resolve(forbidden())
-          : uid
-            ? createSession(uid, input)
-            : Promise.resolve(unauthenticated()),
-      updateSession: (sessionId: string, input: SessionInput) =>
+      rescheduleSession: async (sessionId: string, meeting: MeetingInput) =>
         enabled
-          ? updateSession(sessionId, input)
+          ? toVoid(await rescheduleSession(sessionId, meeting))
+          : forbidden(),
+      createReplacementSession: async (
+        originalSessionId: string,
+        meeting: MeetingInput,
+      ) =>
+        enabled
+          ? toVoid(await createReplacementSession(originalSessionId, meeting))
+          : forbidden(),
+      cancelSession: (sessionId: string, reason: string) =>
+        enabled
+          ? cancelSession(sessionId, reason)
           : Promise.resolve(forbidden()),
-      cancelSession: (sessionId: string) =>
-        enabled ? cancelSession(sessionId) : Promise.resolve(forbidden()),
-      addParticipantByEmail: (classId: string, email: string) =>
+      placeStudents: (classId: string, request: PlacementRequest) =>
         enabled
-          ? addParticipantByEmail(classId, email)
+          ? placeStudents(classId, request)
           : Promise.resolve(forbidden()),
       removeParticipant: (classId: string, studentUid: string) =>
         enabled

@@ -5,6 +5,7 @@ import {
 import type {
   AttendanceRecord,
   LeaveRequest,
+  LeaveStatus,
   PunctualityStatus,
 } from './types';
 
@@ -18,8 +19,10 @@ export type SessionRosterEntry = {
   checkedInAt?: string;
   punctuality?: PunctualityStatus;
   minutesLate?: number;
-  leaveStatus?: 'pending' | 'approved' | 'rejected';
+  leaveStatus?: LeaveStatus;
   leaveReason?: string;
+  manualAttendance?: boolean;
+  manualLeave?: boolean;
 };
 
 export type SessionRosterSummary = {
@@ -83,6 +86,7 @@ export function buildSessionRosterRecap(params: {
   leaves: LeaveRequest[];
   studentNamesById?: Record<string, string>;
   sessionStartsAt?: string;
+  sessionOpenedAt?: string | null;
   toleranceMinutes?: number;
 }): SessionRecapResult {
   const {
@@ -91,6 +95,7 @@ export function buildSessionRosterRecap(params: {
     leaves,
     studentNamesById = {},
     sessionStartsAt,
+    sessionOpenedAt = null,
     toleranceMinutes = DEFAULT_TOLERANCE_MINUTES,
   } = params;
 
@@ -114,9 +119,21 @@ export function buildSessionRosterRecap(params: {
     let punctuality: PunctualityStatus | undefined;
     let minutesLate: number | undefined;
 
-    if (status === 'present' && attendee?.checkedInAt && sessionStartsAt) {
+    // Status tersimpan worker menang: koreksi Asprak tidak dihitung ulang dari jam absen.
+    if (status === 'present' && attendee?.punctuality) {
+      punctuality = attendee.punctuality;
+      minutesLate = attendee.minutesLate ?? 0;
+    } else if (
+      status === 'present' &&
+      attendee?.checkedInAt &&
+      sessionStartsAt
+    ) {
       const punctualityEval = evaluateAttendancePunctuality(
-        { startsAt: sessionStartsAt, toleranceMinutes },
+        {
+          startsAt: sessionStartsAt,
+          openedAt: sessionOpenedAt,
+          toleranceMinutes,
+        },
         attendee.checkedInAt,
       );
       punctuality = punctualityEval.status;
@@ -133,6 +150,8 @@ export function buildSessionRosterRecap(params: {
       minutesLate,
       leaveStatus: leave?.status,
       leaveReason: leave?.reason,
+      manualAttendance: attendee?.manual === true,
+      manualLeave: leave?.manual === true,
     };
   });
 

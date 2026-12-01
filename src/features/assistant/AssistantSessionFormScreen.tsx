@@ -23,8 +23,8 @@ import {
   Text,
   TextField,
   BackButton,
-  Header,
 } from '../../shared/ui';
+import { formatWeekdayDayMonth } from '../../shared/format/date';
 import { useAssistantSessionsViewModel } from '../../state';
 import { TimeSlotGrid } from './components/TimeSlotGrid';
 import { useLabManagement } from '../labs/useLabManagement';
@@ -47,8 +47,13 @@ function nextStartHour(now: Date): number {
 }
 
 export function AssistantSessionFormScreen({ route, navigation }: Props) {
-  const { classes, sessions, getSessionById, createSession, updateSession } =
-    useAssistantSessionsViewModel();
+  const {
+    sessions,
+    getSessionById,
+    getClassById,
+    rescheduleSession,
+    createReplacementSession,
+  } = useAssistantSessionsViewModel();
   const {
     labs,
     loading: labsLoading,
@@ -57,18 +62,20 @@ export function AssistantSessionFormScreen({ route, navigation }: Props) {
   } = useLabManagement();
   const activeLabs = useMemo(() => labs.filter((l) => l.isActive), [labs]);
 
-  const { classId: routeClassId, sessionId } = route.params ?? {};
-  const existing = sessionId ? getSessionById(sessionId) : undefined;
+  // Dua mode (asumsi 17 dan 19): geser pertemuan ini, atau buat pengganti
+  // untuk pertemuan yang dibatalkan/terlewat. Sesi baru lain lewat pola.
+  const { sessionId, replacesSessionId } = route.params;
   const isEditing = !!sessionId;
-
-  const [classId, setClassId] = useState(
-    routeClassId ?? existing?.classId ?? '',
-  );
-  const [title, setTitle] = useState(existing?.title ?? '');
+  const source = getSessionById(sessionId ?? replacesSessionId ?? '');
+  const existing = isEditing ? source : undefined;
+  const classId = source?.classId ?? '';
+  const sourceClass = classId ? getClassById(classId) : undefined;
   // Sesi lama hanya punya label teks; pilih lab dengan nama yang sama bila ada.
   const [pickedLabId, setPickedLabId] = useState<string | null>(
     existing?.labId ?? null,
   );
+  // Sesi baru memakai lab tetap kelas (proses bisnis asumsi 8) bila belum dipilih.
+  const classLabId = sourceClass?.labId ?? null;
   const labId =
     pickedLabId ??
     activeLabs.find(
@@ -76,7 +83,7 @@ export function AssistantSessionFormScreen({ route, navigation }: Props) {
         !!existing?.lab &&
         l.name.trim().toLowerCase() === existing.lab.trim().toLowerCase(),
     )?.id ??
-    null;
+    (isEditing ? null : classLabId);
 
   const selectableLabs = useMemo(() => {
     if (!isEditing || !labId) return activeLabs;
@@ -88,7 +95,7 @@ export function AssistantSessionFormScreen({ route, navigation }: Props) {
   const selectedLab = selectableLabs.find((l) => l.id === labId);
   const [labError, setLabError] = useState<string>();
   const [day, setDay] = useState(
-    () => new Date(existing?.startsAt ?? Date.now()),
+    () => new Date(existing?.startsAt ?? Date.now() + 24 * 60 * 60 * 1000),
   );
   // Sesi lama di luar blok jam (mis. 09.31) wajib dipilih ulang.
   const [startHour, setStartHour] = useState<number | null>(() =>
@@ -101,11 +108,12 @@ export function AssistantSessionFormScreen({ route, navigation }: Props) {
     if (startHour === null) return null;
     return blockHourOf(new Date(existing.endsAt), endHourOptions(startHour));
   });
-  const [classError, setClassError] = useState<string>();
   const [endError, setEndError] = useState<string>();
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const editable = isEditing ? existing?.status === 'scheduled' : true;
+  const editable = isEditing
+    ? existing?.status === 'scheduled'
+    : source?.status === 'cancelled' || source?.status === 'missed';
 
   const occupiedHours = useMemo(
     () => occupiedHourBlocks(sessions, day, selectedLab ?? null, sessionId),
@@ -139,7 +147,6 @@ export function AssistantSessionFormScreen({ route, navigation }: Props) {
   const handleSubmit = async () => {
     if (!editable) return;
     setFormError(null);
-    setClassError(classId ? undefined : 'Pilih kelas terlebih dahulu');
     setLabError(selectedLab ? undefined : 'Pilih lab tempat praktikum');
     if (startHour === null || endHour === null) {
       setEndError('Pilih rentang waktu sesi');
@@ -157,27 +164,19 @@ export function AssistantSessionFormScreen({ route, navigation }: Props) {
     const endsAt = atHour(day, endHour);
     const timeBlock = validateSessionTimeBlock(startsAt, endsAt);
     setEndError(timeBlock.ok ? undefined : timeBlock.message);
-    if (!classId || !selectedLab || !timeBlock.ok) return;
+    if (!source || !selectedLab || !timeBlock.ok) return;
 
-    const input = {
-      classId,
-      title,
-      lab: selectedLab.name,
+    const meeting = {
       labId: selectedLab.id,
       startsAt: startsAt.toISOString(),
       endsAt: endsAt.toISOString(),
     };
     setSubmitting(true);
     try {
-      const result =
-        isEditing && sessionId
-          ? await updateSession(sessionId, input)
-          : await createSession(input);
+      const result = isEditing
+        ? await rescheduleSession(source.id, meeting)
+        : await createReplacementSession(source.id, meeting);
       if (!result.ok) {
-        if (result.reason === 'lab_conflict') {
-          setLabError(result.message);
-          return;
-        }
         setFormError(result.message || 'Gagal menyimpan sesi');
         return;
       }
@@ -191,81 +190,30 @@ export function AssistantSessionFormScreen({ route, navigation }: Props) {
 
   return (
     <Screen withDock={false}>
-      <BackButton onPress={() => navigation.goBack()} />
-
-      <Header title="Buka Sesi Baru" description="Informasi Sesi" />
+      <BackButton
+        title={isEditing ? 'Geser sesi' : 'Sesi pengganti'}
+        onPress={() => navigation.goBack()}
+      />
 
       <View style={styles.form}>
-        {isEditing && !editable ? (
+        {!editable ? (
           <Banner
             tone="warning"
-            title="Sesi tidak bisa diedit"
-            message="Hanya sesi berstatus terjadwal yang bisa diubah."
+            title={
+              isEditing ? 'Sesi tidak bisa digeser' : 'Pengganti tidak tersedia'
+            }
+            message={
+              isEditing
+                ? 'Hanya sesi terjadwal, paling lambat 1 jam sebelum mulai'
+                : 'Hanya untuk pertemuan yang dibatalkan atau terlewat'
+            }
           />
         ) : null}
-        {classes.length === 0 ? (
-          <>
-            <Banner
-              tone="warning"
-              title="Belum ada kelas"
-              message="Buat kelas dulu sebelum membuat sesi."
-            />
-            <Button
-              label="Buat kelas"
-              variant="soft"
-              onPress={() => navigation.navigate('AssistantClassForm', {})}
-            />
-          </>
-        ) : (
-          <SelectField
-            label="Kelas"
-            placeholder="Pilih kelas"
-            value={classId || null}
-            options={classes.map((c) => ({
-              value: c.id,
-              label: `${c.courseName} · ${c.groupName}`,
-              description: `${c.participantIds.length} peserta`,
-            }))}
-            onChange={(id) => {
-              setClassId(id);
-              setClassError(undefined);
-            }}
-            error={classError}
-          />
-        )}
-
         <TextField
-          label="Judul sesi"
-          value={title}
-          onChangeText={setTitle}
-          placeholder="Mis. Pertemuan 1"
+          label="Kelas"
+          value={source ? `${source.courseName} · ${source.groupName}` : ''}
+          editable={false}
         />
-
-        <DateTimeField
-          label="Tanggal"
-          mode="date"
-          value={day}
-          onChange={(value) => {
-            setDay(value);
-            relocateSelection(value, selectedLab);
-          }}
-        />
-
-        <TimeSlotGrid
-          occupiedHours={occupiedHours}
-          startHour={startHour}
-          endHour={endHour}
-          onSelect={(nextStart, nextEnd) => {
-            setStartHour(nextStart);
-            setEndHour(nextEnd);
-            setEndError(undefined);
-          }}
-        />
-        {endError ? (
-          <Text variant="caption" tone="danger">
-            {endError}
-          </Text>
-        ) : null}
 
         {labsError ? (
           <Banner tone="danger" title="Gagal memuat lab" message={labsError} />
@@ -276,8 +224,8 @@ export function AssistantSessionFormScreen({ route, navigation }: Props) {
               title="Belum ada lab"
               message={
                 canManageLabs
-                  ? 'Tambahkan lab beserta koordinat dan radiusnya agar presensi bisa divalidasi.'
-                  : 'Lab dikelola Aslab. Minta Aslab mata kuliah ini menambahkan lab beserta koordinat dan radiusnya.'
+                  ? 'Tambahkan lab dengan koordinat dan radius agar absen bisa divalidasi'
+                  : 'Lab dikelola Aslab. Minta Aslab menambahkan lab untuk mata kuliah ini'
               }
             />
             {canManageLabs ? (
@@ -310,12 +258,68 @@ export function AssistantSessionFormScreen({ route, navigation }: Props) {
           />
         )}
 
+        <DateTimeField
+          label="Tanggal"
+          mode="date"
+          value={day}
+          onChange={(value) => {
+            setDay(value);
+            relocateSelection(value, selectedLab);
+          }}
+        />
+
+        <View style={styles.timeSection}>
+          {selectedLab ? (
+            <Text variant="caption" tone="muted">
+              {`Jam kosong di ${selectedLab.name}, ${formatWeekdayDayMonth(day)}`}
+            </Text>
+          ) : (
+            <Text variant="caption" tone="muted">
+              Pilih lab untuk melihat jam yang kosong
+            </Text>
+          )}
+
+          <TimeSlotGrid
+            occupiedHours={occupiedHours}
+            startHour={startHour}
+            endHour={endHour}
+            onSelect={(nextStart, nextEnd) => {
+              if (!selectedLab) {
+                setLabError('Pilih lab tempat praktikum terlebih dahulu');
+                return;
+              }
+              setStartHour(nextStart);
+              setEndHour(nextEnd);
+              setEndError(undefined);
+            }}
+          />
+          {endError ? (
+            <Text variant="caption" tone="danger">
+              {endError}
+            </Text>
+          ) : null}
+        </View>
+
         {formError ? (
-          <Banner tone="danger" title="Gagal menyimpan" message={formError} />
+          <Banner
+            tone="danger"
+            title={
+              isEditing ? 'Sesi gagal digeser' : 'Sesi pengganti gagal dibuat'
+            }
+            message={formError}
+          />
         ) : null}
 
         <Button
-          label={isEditing ? 'Simpan perubahan' : 'Buat sesi'}
+          label={
+            submitting
+              ? isEditing
+                ? 'Menyimpan…'
+                : 'Membuat pengganti…'
+              : isEditing
+                ? 'Geser sesi'
+                : 'Buat sesi pengganti'
+          }
           loading={submitting}
           disabled={submitting || !editable}
           onPress={handleSubmit}
@@ -327,4 +331,5 @@ export function AssistantSessionFormScreen({ route, navigation }: Props) {
 
 const styles = StyleSheet.create({
   form: { gap: spacing.md },
+  timeSection: { gap: spacing.xs },
 });

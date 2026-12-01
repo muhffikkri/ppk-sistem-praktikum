@@ -11,6 +11,10 @@ export type UserProfile = {
   email: string;
   role: UserRole;
   nim?: string;
+  /** Kelas kuliah, mis. "A"; dasar penempatan per angkatan oleh Aslab. */
+  studentClass?: string;
+  /** Angkatan (tahun masuk). */
+  cohort?: number;
   managedCourseIds?: string[];
   createdAt: string; // ISO 8601 UTC
 };
@@ -25,6 +29,8 @@ export type PracticalClass = {
   labId?: string;
   assistantIds: string[];
   participantIds: string[];
+  /** Toleransi keterlambatan kelas, 0–30 menit; disalin ke sesi saat dibuka. */
+  toleranceMinutes: number;
   createdBy: string;
   createdAt: string; // ISO 8601 UTC
   updatedAt: string; // ISO 8601 UTC
@@ -32,7 +38,13 @@ export type PracticalClass = {
 
 export type DemoRole = UserRole;
 
-export type SessionStatus = 'scheduled' | 'open' | 'closed' | 'cancelled';
+export type SessionStatus =
+  | 'scheduled'
+  | 'open'
+  | 'closed'
+  | 'cancelled'
+  /** Tidak dibuka sampai jam selesai; boleh dibuatkan sesi pengganti. */
+  | 'missed';
 
 export type Session = {
   id: string;
@@ -60,6 +72,13 @@ export type Session = {
   createdAt?: string; // ISO 8601 UTC
   /** Durasi toleransi keterlambatan dalam menit (SRS-4.10, default 15 menit). */
   toleranceMinutes?: number;
+  /** Pola mingguan asal dan nomor pertemuannya (asumsi 15). */
+  patternId?: string;
+  meetingNumber?: number;
+  /** Sesi pengganti menunjuk sesi asal; sesi asal menunjuk penggantinya. */
+  replacesSessionId?: string;
+  replacementSessionId?: string;
+  cancelReason?: string;
 };
 
 export type DemoStudent = {
@@ -81,9 +100,13 @@ export type AttendanceRecord = {
   punctuality?: PunctualityStatus;
   /** Jumlah menit keterlambatan (0 jika tepat waktu). */
   minutesLate?: number;
+  /** Diabsenkan Asprak (bukan QR), dengan alasan wajib. */
+  manual?: boolean;
+  manualReason?: string;
 };
 
-export type LeaveStatus = 'pending' | 'approved' | 'rejected';
+export type LeaveStatus =
+  'pending' | 'approved' | 'rejected' | 'cancelled' | 'expired';
 
 export type FineStatus = 'unpaid' | 'paid' | 'waived';
 
@@ -128,12 +151,18 @@ export type LeaveRequest = {
   studentName: string;
   studentNim?: string;
   reason: string;
-  aiPrediction: AiClassificationResult;
+  /** null untuk izin manual Asprak. */
+  aiPrediction: AiClassificationResult | null;
   status: LeaveStatus;
   decisionNote: string | null;
   reviewedBy: string | null;
   reviewedAt: string | null; // ISO 8601 UTC
   createdAt: string; // ISO 8601 UTC
+  /** Dibuat Asprak langsung disetujui, tanpa klasifikasi AI. */
+  manual?: boolean;
+  cancelledBy?: 'student' | 'check_in';
+  cancelledAt?: string; // ISO 8601 UTC
+  expiredAt?: string; // ISO 8601 UTC
 };
 
 export type ActionFailureReason =
@@ -165,6 +194,8 @@ export type AuthContextValue = {
     email: string;
     password: string;
     nim: string;
+    studentClass: string;
+    cohort: string;
   }) => Promise<AsyncActionResult>;
   loginWithGoogle: () => Promise<AsyncActionResult>;
   setUserRole: (role: UserRole) => Promise<AsyncActionResult>;
@@ -180,15 +211,10 @@ export type ClassInput = {
   courseCode: string;
   courseName: string;
   groupName: string;
-};
-
-export type SessionInput = {
-  classId: string;
-  title?: string;
-  lab?: string;
-  labId?: string;
-  startsAt: string;
-  endsAt: string;
+  assistantIds?: string[];
+  toleranceMinutes: number;
+  /** Lab tetap kelas; kosong bila Aslab belum menentukannya. */
+  labId: string | null;
 };
 
 export type StudentAttendanceViewModel = {
@@ -197,11 +223,9 @@ export type StudentAttendanceViewModel = {
   currentStudent: UserProfile | null;
   attendanceHistory: AttendanceRecord[];
   loading: boolean;
-  submittingSessionId: string | null;
   error: string | null;
   getSessionById: (sessionId: string) => Session | undefined;
   getAttendanceForSession: (sessionId: string) => AttendanceRecord | undefined;
-  checkIn: (sessionId: string) => Promise<AsyncActionResult>;
   reportError: (message: string | null) => void;
   retry: () => void;
 };
@@ -217,6 +241,8 @@ export type StudentLeaveViewModel = {
     session: Session;
     reason: string;
   }) => Promise<AsyncActionResult<LeaveRequest>>;
+  cancellingId: string | null;
+  cancelLeaveRequest: (leave: LeaveRequest) => Promise<AsyncActionResult>;
   retry: () => void;
 };
 

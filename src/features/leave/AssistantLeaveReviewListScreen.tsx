@@ -12,13 +12,13 @@ import {
   spacing,
   TextField,
   BackButton,
-  Header,
 } from '../../shared/ui';
 import { ListFeedback, RequestCard, aiCategoryLabels } from './components';
 import { useAssistantLeaveViewModel } from './useAssistantLeaveViewModel';
 
-function aiPredictionLabel(prediction: AiClassificationResult): string {
-  if (prediction.status !== 'classified') return 'tidak tersedia';
+function aiPredictionLabel(prediction: AiClassificationResult | null): string {
+  if (!prediction || prediction.status !== 'classified')
+    return 'tidak tersedia';
 
   const label = aiCategoryLabels[prediction.category ?? ''] ?? 'Alasan Netral';
   const confidence =
@@ -75,9 +75,7 @@ export function AssistantLeaveReviewListScreen({ navigation }: Props) {
 
   return (
     <Screen withDock={false}>
-      <BackButton onPress={() => navigation.goBack()} />
-
-      <Header title="Daftar Perizinan" description="Semua Perizinan" />
+      <BackButton title="Review Izin" onPress={() => navigation.goBack()} />
 
       <ListFeedback {...vm} empty={vm.leaveRequests.length === 0} />
       {feedback ? (

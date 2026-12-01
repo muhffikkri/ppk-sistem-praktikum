@@ -6,6 +6,7 @@
  */
 
 import type { Session } from './types';
+import { isFinishedSession } from './sessionRules';
 
 export const UPCOMING_SESSION_LIMIT = 3;
 
@@ -29,8 +30,7 @@ export function upcomingSessionsToday(
   const nowMs = now.getTime();
   return sessions
     .filter((session) => {
-      if (session.status === 'cancelled' || session.status === 'closed')
-        return false;
+      if (isFinishedSession(session)) return false;
       const start = startsAtMs(session);
       return (
         Number.isFinite(start) &&

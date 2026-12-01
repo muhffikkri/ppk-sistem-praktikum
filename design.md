@@ -195,7 +195,6 @@ Bayangan saat ditekan hanya memperkuat `card`/`elevated` lewat
 | Token           | Font       | Ukuran | Line-height | Berat      | Kegunaan            |
 | --------------- | ---------- | -----: | ----------: | ---------- | ------------------- |
 | `display`       | Fraunces   |   28   |      34     | 700        | Headline halaman    |
-| `displayAccent` | Fraunces   |   28   |      34     | 400 italic | Potongan judul beraksen (maks. 1× per layar) |
 | `displayHero`   | Fraunces   |   30   |      36     | 400        | Waktu hero "08:00"  |
 | `title`         | Fraunces   |   24   |      30     | 600        | Judul kartu/section |
 | `subtitle`      | Fraunces   |   18   |      26     | 400        | Judul kartu konten  |
@@ -205,11 +204,16 @@ Bayangan saat ditekan hanya memperkuat `card`/`elevated` lewat
 | `label`         | Sans       |   13   |      18     | 500        | Label form/row      |
 | `caption`       | Sans       |   12   |      16     | 400        | Caption, hint       |
 | `captionStrong` | Sans       |   12   |      16     | 600        | Badge, label tab    |
-| `overline`      | Sans       |   10   |      14     | 700        | Eyebrow, spec label |
+| `overline`      | Sans       |   12   |      16     | 600        | Eyebrow, spec label |
 
-`overline` & eyebrow selalu UPPERCASE + letter-spacing `0.08em` (sudah
-termasuk di token). Caption 12px (bukan 11) agar tetap terbaca di Android.
-Italic hanya lewat `displayAccent`, jangan `fontStyle: 'italic'` lokal.
+`overline`, eyebrow, label, tombol, dan judul section memakai sentence case
+tanpa letter-spacing ("Semua sesi", bukan "SEMUA SESI" atau "Semua Sesi");
+huruf kapital tracking lebar terbaca seperti template. Caption 12px (bukan
+11) agar tetap terbaca di Android. Tidak ada italic untuk penekanan; italic
+hanya ada di logo (`brandLogoAccent`).
+
+Label, judul, dan tombol tidak diakhiri titik. Hanya paragraf beberapa
+kalimat yang memakai titik.
 
 ---
 
@@ -287,16 +291,14 @@ boleh memakai `Header` ringkas tepat di bawah `BackButton` (mis. "Ajukan
 izin"); judul/info lain tetap disampaikan oleh konten halaman (`Card`,
 `EmptyState`, `ErrorState`, `SectionHeader`).
 
-`Header` dengan `eyebrow`/`accent` hanya dipakai pada halaman root/navbar yang
+`Header` dengan `eyebrow` hanya dipakai pada halaman root/navbar yang
 memang perlu judul editorial (mis. sapaan Beranda, "Profil", "Jadwal hari
 ini"). Pada pushed form, `Header` cukup `title` (+ `description` opsional).
 
 ### Header
 
 `eyebrow` (overline violet, opsional) + `title` (`display`) +
-`accent` (opsional, potongan judul `displayAccent` italic violet —
-maks. 1× per layar, hanya judul halaman utama) + `description` (body
-muted). `dark` mengganti semua baris ke `onPrimary` / `onInkMuted`.
+`description` (body muted). `dark` mengganti semua baris ke `onPrimary` / `onInkMuted`.
 
 ### SectionHeader
 
@@ -309,7 +311,7 @@ saat ini. Dipakai antar section, bukan di setiap kartu.
 ### Form controls — Section 03
 
 - **Input floating pill (`TextField`):** panel putih, radius `2xl`,
-  padding 12. Label kecil uppercase (`overline`) di dalam field.
+  padding 12. Label kecil sentence case (`overline`) di dalam field.
   Focused → border 2px `violet` + `shadow.subtle` (label ikut violet).
   Error → border `danger` + latar `dangerSoft` + pesan `caption`
   danger di bawah; `hint` (caption muted) tampil bila tidak ada error.

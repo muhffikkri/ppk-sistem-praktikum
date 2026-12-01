@@ -3,7 +3,10 @@ import test from 'node:test';
 
 import {
   calculateToleranceDeadline,
+  effectiveToleranceMinutes,
   evaluateAttendancePunctuality,
+  normalizeToleranceMinutes,
+  parseToleranceInput,
 } from './lateToleranceRules';
 import type { Session } from './types';
 
@@ -12,116 +15,126 @@ const baseSession: Session = {
   classId: 'class-01',
   courseName: 'Praktikum Basis Data',
   groupName: 'Kelas 3SE2 - Kelompok B',
-  startsAt: '2026-11-25T08:00:00.000Z',
-  endsAt: '2026-11-25T10:00:00.000Z',
+  startsAt: '2026-11-25T10:00:00.000Z',
+  endsAt: '2026-11-25T12:00:00.000Z',
   status: 'open',
-  openedAt: '2026-11-25T08:05:00.000Z', // Dibuka telat oleh asprak
+  openedAt: '2026-11-25T09:50:00.000Z',
   closedAt: null,
+  toleranceMinutes: 15,
 };
 
-test('calculateToleranceDeadline: menghitung batas toleransi dari startsAt (SRS-4.10)', () => {
-  // Default 15 menit: 08:00:00 + 15 menit = 08:15:00
-  const deadlineDefault = calculateToleranceDeadline(baseSession.startsAt);
-  assert.equal(deadlineDefault, '2026-11-25T08:15:00.000Z');
-
-  // Custom 20 menit: 08:00:00 + 20 menit = 08:20:00
-  const deadlineCustom = calculateToleranceDeadline(baseSession.startsAt, 20);
-  assert.equal(deadlineCustom, '2026-11-25T08:20:00.000Z');
+test('calculateToleranceDeadline: dibuka lebih awal, batas dari jam jadwal', () => {
+  // Proses bisnis §8: jadwal 10.00, dibuka 09.50, toleransi 15 -> 10.15.
+  assert.equal(
+    calculateToleranceDeadline(
+      '2026-11-25T10:00:00.000Z',
+      '2026-11-25T09:50:00.000Z',
+      15,
+    ),
+    '2026-11-25T10:15:00.000Z',
+  );
 });
 
-test('evaluateAttendancePunctuality: presensi sebelum atau tepat di batas adalah ontime (SRS-4.10)', () => {
-  // 1. Presensi tepat saat sesi dimulai (08:00:00) -> ontime
-  const resStart = evaluateAttendancePunctuality(
-    baseSession,
-    '2026-11-25T08:00:00.000Z',
+test('calculateToleranceDeadline: dibuka terlambat, batas dari jam dibuka', () => {
+  // Proses bisnis §8: jadwal 10.00, dibuka 10.11, toleransi 15 -> 10.26.
+  assert.equal(
+    calculateToleranceDeadline(
+      '2026-11-25T10:00:00.000Z',
+      '2026-11-25T10:11:00.000Z',
+      15,
+    ),
+    '2026-11-25T10:26:00.000Z',
   );
-  assert.equal(resStart.status, 'ontime');
-  assert.equal(resStart.isLate, false);
-  assert.equal(resStart.minutesLate, 0);
-
-  // 2. Presensi 10 menit setelah mulai (08:10:00) -> ontime
-  const resMid = evaluateAttendancePunctuality(
-    baseSession,
-    '2026-11-25T08:10:00.000Z',
-  );
-  assert.equal(resMid.status, 'ontime');
-  assert.equal(resMid.isLate, false);
-  assert.equal(resMid.minutesLate, 0);
-
-  // 3. Presensi PERSIS di batas toleransi (08:15:00.000) -> ontime
-  const resExact = evaluateAttendancePunctuality(
-    baseSession,
-    '2026-11-25T08:15:00.000Z',
-  );
-  assert.equal(resExact.status, 'ontime');
-  assert.equal(resExact.isLate, false);
-  assert.equal(resExact.minutesLate, 0);
 });
 
-test('evaluateAttendancePunctuality: presensi setelah batas toleransi adalah late (SRS-4.10)', () => {
-  // 1. Presensi lewat 1 detik dari batas toleransi (08:15:01) -> late (1 menit)
-  const resOneSec = evaluateAttendancePunctuality(
-    baseSession,
-    '2026-11-25T08:15:01.000Z',
+test('calculateToleranceDeadline: sesi belum dibuka memakai jam jadwal', () => {
+  assert.equal(
+    calculateToleranceDeadline('2026-11-25T10:00:00.000Z', null, 20),
+    '2026-11-25T10:20:00.000Z',
   );
-  assert.equal(resOneSec.status, 'late');
-  assert.equal(resOneSec.isLate, true);
-  assert.equal(resOneSec.minutesLate, 1);
-
-  // 2. Presensi 10 menit setelah batas (08:25:00) -> late (10 menit)
-  const resTenMin = evaluateAttendancePunctuality(
-    baseSession,
-    '2026-11-25T08:25:00.000Z',
-  );
-  assert.equal(resTenMin.status, 'late');
-  assert.equal(resTenMin.isLate, true);
-  assert.equal(resTenMin.minutesLate, 10);
 });
 
-test('evaluateAttendancePunctuality: mengabaikan openedAt sesuai aturan PRD (SRS-4.10)', () => {
-  // Sesi dengan openedAt jam 08:10:00 (dibuka terlambat 10 menit oleh asisten).
-  // Batas toleransi tetap 08:15:00 karena dihitung dari startsAt (08:00:00), bukan openedAt.
-  const lateOpenedSession: Session = {
-    ...baseSession,
-    openedAt: '2026-11-25T08:10:00.000Z',
-  };
-
-  // Presensi jam 08:14:00 (hanya 4 menit setelah dibuka, tapi masih sebelum batas 08:15:00) -> ontime
-  const resBefore = evaluateAttendancePunctuality(
-    lateOpenedSession,
-    '2026-11-25T08:14:00.000Z',
+test('evaluateAttendancePunctuality: absen pada atau sebelum batas tepat waktu', () => {
+  // Budi absen 10.12 pada sesi yang dibuka 09.50 -> tepat waktu.
+  const early = evaluateAttendancePunctuality(
+    baseSession,
+    '2026-11-25T10:12:00.000Z',
   );
-  assert.equal(resBefore.status, 'ontime');
-  assert.equal(resBefore.isLate, false);
+  assert.equal(early.status, 'ontime');
+  assert.equal(early.minutesLate, 0);
 
-  // Presensi jam 08:16:00 (hanya 6 menit setelah dibuka, tapi sudah lewat batas 08:15:00) -> late
-  const resAfter = evaluateAttendancePunctuality(
-    lateOpenedSession,
-    '2026-11-25T08:16:00.000Z',
+  const exact = evaluateAttendancePunctuality(
+    baseSession,
+    '2026-11-25T10:15:00.000Z',
   );
-  assert.equal(resAfter.status, 'late');
-  assert.equal(resAfter.isLate, true);
+  assert.equal(exact.status, 'ontime');
 });
 
-test('evaluateAttendancePunctuality: menggunakan toleransi kustom dari konfigurasi sesi', () => {
-  const sessionWithCustomTolerance: Session = {
-    ...baseSession,
-    toleranceMinutes: 30, // Toleransi 30 menit
-  };
-
-  // Presensi jam 08:25:00 (lewat default 15 menit, tapi dalam toleransi 30 menit) -> ontime
-  const res = evaluateAttendancePunctuality(
-    sessionWithCustomTolerance,
-    '2026-11-25T08:25:00.000Z',
+test('evaluateAttendancePunctuality: absen setelah batas terlambat', () => {
+  // Proses bisnis §8: dibuka 10.11, Budi absen 10.30 -> terlambat 4 menit.
+  const late = evaluateAttendancePunctuality(
+    { ...baseSession, openedAt: '2026-11-25T10:11:00.000Z' },
+    '2026-11-25T10:30:00.000Z',
   );
-  assert.equal(res.status, 'ontime');
-  assert.equal(res.isLate, false);
+  assert.equal(late.status, 'late');
+  assert.equal(late.isLate, true);
+  assert.equal(late.minutesLate, 4);
 
-  // Presensi jam 08:35:00 (lewat 30 menit) -> late (5 menit)
-  const resLate = evaluateAttendancePunctuality(
-    sessionWithCustomTolerance,
-    '2026-11-25T08:35:00.000Z',
+  const oneSecond = evaluateAttendancePunctuality(
+    baseSession,
+    '2026-11-25T10:15:01.000Z',
   );
-  assert.equal(resLate.status, 'late');
-  assert.equal(resLate.minutesLate, 5);
+  assert.equal(oneSecond.minutesLate, 1);
+});
+
+test('evaluateAttendancePunctuality: toleransi kelas dipakai, nilai rusak jadi 15', () => {
+  const thirty = evaluateAttendancePunctuality(
+    { ...baseSession, toleranceMinutes: 30 },
+    '2026-11-25T10:25:00.000Z',
+  );
+  assert.equal(thirty.status, 'ontime');
+
+  const broken = evaluateAttendancePunctuality(
+    { ...baseSession, toleranceMinutes: 90 },
+    '2026-11-25T10:20:00.000Z',
+  );
+  assert.equal(broken.status, 'late');
+});
+
+test('normalizeToleranceMinutes: bilangan bulat 0–30, selain itu 15', () => {
+  assert.equal(normalizeToleranceMinutes(0), 0);
+  assert.equal(normalizeToleranceMinutes(30), 30);
+  assert.equal(normalizeToleranceMinutes(31), 15);
+  assert.equal(normalizeToleranceMinutes(-1), 15);
+  assert.equal(normalizeToleranceMinutes(7.5), 15);
+  assert.equal(normalizeToleranceMinutes(undefined), 15);
+  assert.equal(normalizeToleranceMinutes('10'), 15);
+});
+
+test('parseToleranceInput: hanya bilangan bulat 0–30 dari form', () => {
+  assert.equal(parseToleranceInput('15'), 15);
+  assert.equal(parseToleranceInput(' 0 '), 0);
+  assert.equal(parseToleranceInput('30'), 30);
+  assert.equal(parseToleranceInput('31'), null);
+  assert.equal(parseToleranceInput(''), null);
+  assert.equal(parseToleranceInput('7.5'), null);
+  assert.equal(parseToleranceInput('-5'), null);
+});
+
+test('effectiveToleranceMinutes: sesi terjadwal ikut kelas, sesi dibuka pakai salinan', () => {
+  assert.equal(
+    effectiveToleranceMinutes(
+      { status: 'scheduled', toleranceMinutes: 15 },
+      25,
+    ),
+    25,
+  );
+  assert.equal(
+    effectiveToleranceMinutes({ status: 'open', toleranceMinutes: 10 }, 25),
+    10,
+  );
+  assert.equal(
+    effectiveToleranceMinutes({ status: 'scheduled' }, undefined),
+    15,
+  );
 });

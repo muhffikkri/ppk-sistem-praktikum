@@ -20,12 +20,21 @@ export const pushSupported =
 
 export type PushTarget = (
   | {
-      type: 'session_opened' | 'session_scheduled' | 'schedule_changed';
+      type:
+        | 'session_opened'
+        | 'session_scheduled'
+        | 'schedule_changed'
+        | 'session_cancelled'
+        | 'attendance_manual';
       sessionId: string;
     }
-  | { type: 'leave_decided'; leaveId: string }
   | {
-      type: 'fine_issued' | 'payment_success' | 'payment_failed';
+      type: 'leave_decided' | 'leave_submitted' | 'leave_manual';
+      leaveId: string;
+    }
+  | {
+      type:
+        'fine_issued' | 'fine_waived' | 'payment_success' | 'payment_failed';
       fineId: string;
     }
 ) & {
@@ -49,14 +58,19 @@ export function parsePushTarget(
     case 'session_opened':
     case 'session_scheduled':
     case 'schedule_changed':
+    case 'session_cancelled':
+    case 'attendance_manual':
       return typeof data.sessionId === 'string' && data.sessionId
         ? { type: data.type, sessionId: data.sessionId, ...inboxIdOf(data) }
         : null;
     case 'leave_decided':
+    case 'leave_submitted':
+    case 'leave_manual':
       return typeof data.leaveId === 'string' && data.leaveId
         ? { type: data.type, leaveId: data.leaveId, ...inboxIdOf(data) }
         : null;
     case 'fine_issued':
+    case 'fine_waived':
     case 'payment_success':
     case 'payment_failed':
       return typeof data.fineId === 'string' && data.fineId

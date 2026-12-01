@@ -1,6 +1,6 @@
 /**
  * Master laboratorium untuk presensi dan peta.
- * Semua pengguna terautentikasi dapat membaca. Aslab menulis sesuai courseId.
+ * Semua pengguna terautentikasi dapat membaca; hanya Aslab yang menulis.
  */
 import {
   addDoc,
@@ -21,7 +21,6 @@ import {
 } from '../../domain/geofenceRules';
 import type { Lab, LabInput } from '../../domain/geoTypes';
 import type { AsyncActionResult } from '../../domain/types';
-import { DEFAULT_TOLERANCE_MINUTES } from '../../domain/lateToleranceRules';
 import { db } from '../firebase';
 import { callServerAction } from '../sessionServer/serverAction';
 import { logServiceError } from './serviceLog';
@@ -80,18 +79,12 @@ function validationFailure(input: LabInput): AsyncFailure | null {
 
 function toPayload(input: LabInput) {
   const description = input.description?.trim();
-  const courseId = input.courseId?.trim() || null;
-  const courseCode = input.courseCode?.trim() || courseId;
   return {
     name: input.name.trim(),
     building: input.building.trim(),
     description: description ? description : null,
-    courseId,
-    courseCode,
     location: { latitude: input.latitude, longitude: input.longitude },
     radiusMeters: input.radiusMeters,
-    lateToleranceMinutes:
-      input.lateToleranceMinutes ?? DEFAULT_TOLERANCE_MINUTES,
     isActive: input.isActive,
   };
 }
@@ -112,17 +105,11 @@ export function normalizeLab(id: string, data: Record<string, unknown>): Lab {
     name: String(data.name ?? ''),
     building: String(data.building ?? ''),
     description: typeof data.description === 'string' ? data.description : null,
-    courseId: typeof data.courseId === 'string' ? data.courseId : null,
-    courseCode: typeof data.courseCode === 'string' ? data.courseCode : null,
     location: {
       latitude: asNumber(location.latitude),
       longitude: asNumber(location.longitude),
     },
     radiusMeters: asNumber(data.radiusMeters),
-    lateToleranceMinutes:
-      typeof data.lateToleranceMinutes === 'number'
-        ? data.lateToleranceMinutes
-        : DEFAULT_TOLERANCE_MINUTES,
     isActive: data.isActive !== false,
     createdBy: String(data.createdBy ?? ''),
     createdAt: String(data.createdAt ?? ''),

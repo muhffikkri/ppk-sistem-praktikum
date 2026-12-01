@@ -1,7 +1,7 @@
 import { Children, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { colors, radius, spacing } from '../../theme/tokens';
+import { colors, radius, shadow, spacing } from '../../theme/tokens';
 import { Text } from './Text';
 
 export type StatCardProps = {
@@ -10,15 +10,20 @@ export type StatCardProps = {
   label: string;
   /** Small text after the value, e.g. "/ 24". */
   suffix?: string;
-  /** `panel` for compact counters, `ink` for the hero figure on a screen. */
-  variant: 'panel' | 'ink';
+  /** `panel` for compact counters, `violet` / `ink` for hero figures. */
+  variant: 'panel' | 'ink' | 'violet';
 };
 
 /** Sticker sheet Section 07 "big number". */
 export function StatCard({ value, label, suffix, variant }: StatCardProps) {
-  if (variant === 'ink') {
+  if (variant === 'ink' || variant === 'violet') {
     return (
-      <View style={[styles.card, styles.ink]}>
+      <View
+        style={[
+          styles.card,
+          variant === 'violet' ? styles.violet : styles.ink,
+        ]}
+      >
         <View style={styles.valueRow}>
           <Text variant="displayHero" tone="onDark" numberOfLines={1}>
             {String(value)}
@@ -59,7 +64,7 @@ export function StatCard({ value, label, suffix, variant }: StatCardProps) {
   );
 }
 
-/** Row of stat cards; every child takes an equal share of the width. */
+/** Row of stat cards; every child takes an equal share of the width and height. */
 export function StatRow({ children }: { children: ReactNode }) {
   return (
     <View style={styles.row}>
@@ -72,6 +77,7 @@ export function StatRow({ children }: { children: ReactNode }) {
 
 const styles = StyleSheet.create({
   card: {
+    flex: 1,
     gap: spacing.xs,
     padding: spacing.lg,
     borderRadius: radius['2xl'],
@@ -79,9 +85,11 @@ const styles = StyleSheet.create({
   panel: {
     backgroundColor: colors.panel,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
+    ...shadow.card,
   },
-  ink: { backgroundColor: colors.ink },
+  ink: { backgroundColor: colors.ink, ...shadow.elevated },
+  violet: { backgroundColor: colors.violet, ...shadow.elevated },
   valueRow: {
     flexDirection: 'row',
     alignItems: 'baseline',
@@ -89,6 +97,6 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   suffixLime: { color: colors.lime },
-  row: { flexDirection: 'row', gap: spacing.sm },
+  row: { flexDirection: 'row', alignItems: 'stretch', gap: spacing.sm },
   cell: { flex: 1 },
 });

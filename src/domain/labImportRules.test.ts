@@ -27,32 +27,29 @@ describe('labImportRules', () => {
     assert.equal(rows[2].decision, 'rejected');
   });
 
-  it('memvalidasi baris praktikan dan asprak termasuk role', () => {
-    const asprakCsv = [
-      'nimOrEmail,name,role,labName',
-      '24060123120001,Andi,asprak,Lab Jaringan',
-      '24060123120002,Budi,admin,Lab Jaringan',
+  it('memvalidasi baris praktikan berisi NIM atau email', () => {
+    const csv = [
+      'nimOrEmail,name',
+      '24060124120001,Sari',
+      'sari@kampus.ac.id,Sari',
+      ',Tanpa identitas',
+      '24060124120001,Sari ganda',
     ].join('\n');
 
-    const asprakRows = buildImportPreviewRows(asprakCsv, 'asprak');
-    assert.equal(asprakRows[0].errors.length, 0);
-    assert.ok(asprakRows[1].errors.some((e) => e.includes('Role')));
-
-    const praktikanCsv = [
-      'nim,name,classCode,labName',
-      '24060124120001,Sari,IF-A,Lab RPL',
-    ].join('\n');
-
-    const praktikanRows = buildImportPreviewRows(praktikanCsv, 'praktikan');
-    assert.equal(praktikanRows.length, 1);
-    assert.equal(praktikanRows[0].errors.length, 0);
+    const rows = buildImportPreviewRows(csv, 'praktikan');
+    assert.equal(rows.length, 4);
+    assert.equal(rows[0].fields.nimOrEmail, '24060124120001');
+    assert.equal(rows[0].errors.length, 0);
+    assert.equal(rows[1].errors.length, 0);
+    assert.ok(rows[2].errors.some((e) => e.includes('NIM atau email')));
+    assert.ok(rows[3].errors.some((e) => e.includes('Duplikat')));
   });
 
   it('menyusun ringkasan eksekusi idempoten dengan baris yang ditolak/dilewati', () => {
     const csv = [
-      'nim,name,classCode,labName',
-      '24060124120001,Sari,IF-A,Lab RPL',
-      ',Tanpa NIM,IF-A,Lab RPL',
+      'nimOrEmail,name',
+      '24060124120001,Sari',
+      ',Tanpa NIM',
     ].join('\n');
 
     const rows = buildImportPreviewRows(csv, 'praktikan');

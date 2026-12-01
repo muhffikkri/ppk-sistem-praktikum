@@ -383,12 +383,35 @@ function createLabAdministration({ db, auth, FieldValue, HttpsError }) {
     );
   }
 
+  async function listAssignableUsers(request) {
+    const actorUid = uidOf(request);
+    const actor = (await users.doc(actorUid).get()).data();
+    if (actor?.role !== 'lab_assistant') {
+      fail('permission-denied', 'Hanya Aslab yang dapat mencari daftar akun.');
+    }
+    const role = request.data?.role === 'assistant' ? 'assistant' : 'student';
+    const snap = await users.where('role', '==', role).limit(200).get();
+    return {
+      users: snap.docs.map((item) => {
+        const data = item.data() ?? {};
+        return {
+          uid: item.id,
+          displayName: text(data.displayName) || text(data.email) || item.id,
+          email: text(data.email),
+          nim: text(data.nim) || null,
+          role,
+        };
+      }),
+    };
+  }
+
   return {
     importLab,
     changeLabAssignment,
     deleteLabSafely,
     getLabSessionRoster,
     refreshScheduledRoster,
+    listAssignableUsers,
   };
 }
 

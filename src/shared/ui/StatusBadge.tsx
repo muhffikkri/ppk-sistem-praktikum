@@ -54,7 +54,12 @@ export function StatusBadge({ label, tone = 'neutral' }: StatusBadgeProps) {
       ]}
       accessibilityLabel={label}
     >
-      <Text style={[styles.label, { color: appearance.fg }]}>{label}</Text>
+      <Text
+        numberOfLines={1}
+        style={[styles.label, { color: appearance.fg }]}
+      >
+        {label}
+      </Text>
     </View>
   );
 }
@@ -77,11 +82,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingVertical: 4,
     borderRadius: radius.full,
     borderWidth: 1,
+    flexShrink: 0,
   },
-  label: { ...typography.caption, fontSize: 12, fontWeight: '700' },
+  label: {
+    ...typography.captionStrong,
+    fontSize: 12,
+    lineHeight: 16,
+  },
 });
 
 // Re-export the legacy name so old imports keep working.

@@ -256,6 +256,10 @@ exports.getLabSessionRoster = onCall(
   { cors: true },
   labAdministration.getLabSessionRoster,
 );
+exports.listAssignableUsers = onCall(
+  { cors: true },
+  labAdministration.listAssignableUsers,
+);
 
 exports.openSession = onCall({ cors: true }, async (request) => {
   const uid = request.auth?.uid;

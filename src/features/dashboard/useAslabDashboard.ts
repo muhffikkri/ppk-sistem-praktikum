@@ -11,11 +11,10 @@ import {
 } from '../../domain/labDashboardRules';
 import type { PracticalClass, Session } from '../../domain/types';
 import {
-  subscribeClassesForCourses,
-  subscribeLabsForCourses,
-  subscribeSessionsForCourses,
+  fetchAllClasses,
+  fetchAllLabs,
+  fetchSessionsInRange,
 } from '../../services/firestore/labDashboardService';
-import { useAuth } from '../../state';
 import { useMinuteClock } from '../../shared/time/useMinuteClock';
 
 /** Jendela sesi "saat ini": awal hari ini sampai lima minggu ke depan. */
@@ -23,32 +22,27 @@ const CURRENT_WINDOW_DAYS = 35;
 
 type Keyed<T> = { key: string; items: T[] };
 
+const labsCache = new Map<string, Lab[]>();
+const classesCache = new Map<string, PracticalClass[]>();
+const sessionsCache = new Map<string, Session[]>();
+
 export type AslabDashboardViewModel = {
-  hasScope: boolean;
   loading: boolean;
+  refreshing: boolean;
   error: string | null;
   /** Data periode terpilih sedang dimuat ulang setelah filter berubah. */
   periodLoading: boolean;
   range: PeriodRange;
   summary: LabDashboardSummary;
-  courseIds: string[];
   labs: Lab[];
   classes: PracticalClass[];
   /** Sesi gabungan dari jendela berjalan dan periode terpilih (tanpa duplikat). */
   sessions: Session[];
   now: Date;
   retry: () => void;
+  refresh: () => void;
 };
 
-export function useCourseIds(): string[] {
-  const { user } = useAuth();
-  // Kunci string menjaga referensi array tetap stabil antar-render profil.
-  const key = [...(user?.managedCourseIds ?? [])]
-    .filter(Boolean)
-    .sort()
-    .join('|');
-  return useMemo(() => (key ? key.split('|') : []), [key]);
-}
 
 /**
  * Menggabungkan listener lab, kelas, dan sesi dalam cakupan Aslab.
@@ -59,13 +53,15 @@ export function useAslabDashboard(
   period: DashboardPeriod,
   offset: number,
 ): AslabDashboardViewModel {
-  const courseIds = useCourseIds();
+  // Satu Aslab mengelola semua kelas, jadi cache cukup dikunci periode.
+  const courseKey = 'all';
   const now = useMinuteClock();
   const dayKey = now.toDateString();
   const [attempt, setAttempt] = useState(0);
+  const [refreshAttempt, setRefreshAttempt] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [labs, setLabs] = useState<Lab[] | null>(null);
-  const [classes, setClasses] = useState<PracticalClass[] | null>(null);
+  const [labs, setLabs] = useState<Keyed<Lab> | null>(null);
+  const [classes, setClasses] = useState<Keyed<PracticalClass> | null>(null);
   const [current, setCurrent] = useState<Keyed<Session> | null>(null);
   const [periodData, setPeriodData] = useState<Keyed<Session> | null>(null);
 
@@ -76,6 +72,7 @@ export function useAslabDashboard(
     [period, offset, dayKey],
   );
   const periodKey = `${range.start.toISOString()}|${range.end.toISOString()}`;
+  const periodCacheKey = `${courseKey}|${periodKey}`;
 
   const currentWindow = useMemo(() => {
     const start = new Date();
@@ -86,57 +83,100 @@ export function useAslabDashboard(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dayKey]);
   const currentKey = `${currentWindow.from}|${currentWindow.to}`;
+  const currentCacheKey = `${courseKey}|${currentKey}`;
 
-  const onError = useCallback((message: string) => setError(message), []);
+  const onError = useCallback((cause: unknown) => {
+    setError(
+      cause instanceof Error ? cause.message : 'Gagal memuat data dashboard.',
+    );
+    setRefreshAttempt(null);
+  }, []);
 
+  const labsFetchKey = `${courseKey}#${attempt}`;
   useEffect(() => {
-    const offLabs = subscribeLabsForCourses(courseIds, {
-      onData: setLabs,
-      onError,
-    });
-    const offClasses = subscribeClassesForCourses(courseIds, {
-      onData: setClasses,
-      onError,
-    });
+    if (labsCache.has(courseKey) && classesCache.has(courseKey)) return;
+
+    let cancelled = false;
+    Promise.all([
+      fetchAllLabs(),
+      fetchAllClasses(),
+    ])
+      .then(([nextLabs, nextClasses]) => {
+        if (cancelled) return;
+        labsCache.set(courseKey, nextLabs);
+        classesCache.set(courseKey, nextClasses);
+        setLabs({ key: labsFetchKey, items: nextLabs });
+        setClasses({ key: labsFetchKey, items: nextClasses });
+      })
+      .catch((cause) => {
+        if (!cancelled) onError(cause);
+      });
     return () => {
-      offLabs();
-      offClasses();
+      cancelled = true;
     };
-  }, [courseIds, attempt, onError]);
+  }, [courseKey, labsFetchKey, onError]);
 
-  useEffect(
-    () =>
-      subscribeSessionsForCourses(
-        courseIds,
-        currentWindow.from,
-        currentWindow.to,
-        {
-          onData: (items) => setCurrent({ key: currentKey, items }),
-          onError,
-        },
-      ),
-    [courseIds, currentWindow, currentKey, attempt, onError],
-  );
+  const currentFetchKey = `${currentCacheKey}#${attempt}`;
+  useEffect(() => {
+    if (period === 'all' || sessionsCache.has(currentCacheKey)) return;
 
-  useEffect(
-    () =>
-      subscribeSessionsForCourses(
-        courseIds,
-        range.start.toISOString(),
-        range.end.toISOString(),
-        {
-          onData: (items) => setPeriodData({ key: periodKey, items }),
-          onError,
-        },
-      ),
-    [courseIds, range, periodKey, attempt, onError],
-  );
+    let cancelled = false;
+    fetchSessionsInRange(currentWindow.from, currentWindow.to)
+      .then((items) => {
+        if (cancelled) return;
+        sessionsCache.set(currentCacheKey, items);
+        setCurrent({ key: currentFetchKey, items });
+      })
+      .catch((cause) => {
+        if (!cancelled) onError(cause);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [period, currentWindow, currentCacheKey, currentFetchKey, onError]);
 
-  const periodReady = periodData?.key === periodKey;
-  const periodSessions = periodReady ? periodData.items : NO_SESSIONS;
-  const currentSessions = current?.items ?? NO_SESSIONS;
-  const labList = labs ?? NO_LABS;
-  const classList = classes ?? NO_CLASSES;
+  const periodFetchKey = `${periodCacheKey}#${attempt}`;
+  useEffect(() => {
+    if (sessionsCache.has(periodCacheKey)) return;
+
+    let cancelled = false;
+    fetchSessionsInRange(
+      range.start.toISOString(),
+      range.end.toISOString(),
+    )
+      .then((items) => {
+        if (cancelled) return;
+        sessionsCache.set(periodCacheKey, items);
+        setPeriodData({ key: periodFetchKey, items });
+      })
+      .catch((cause) => {
+        if (!cancelled) onError(cause);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [range, periodCacheKey, periodFetchKey, onError]);
+
+  const cachedLabs = labsCache.get(courseKey);
+  const cachedClasses = classesCache.get(courseKey);
+  const cachedCurrent = sessionsCache.get(currentCacheKey);
+  const cachedPeriod = sessionsCache.get(periodCacheKey);
+
+  const labsReady = cachedLabs !== undefined || labs?.key === labsFetchKey;
+  const classesReady =
+    cachedClasses !== undefined || classes?.key === labsFetchKey;
+  const currentReady =
+    period === 'all' ||
+    cachedCurrent !== undefined ||
+    current?.key === currentFetchKey;
+  const periodReady =
+    cachedPeriod !== undefined || periodData?.key === periodFetchKey;
+
+  const periodSessions = cachedPeriod ?? periodData?.items ?? NO_SESSIONS;
+  const currentSessions =
+    period === 'all' ? NO_SESSIONS : (cachedCurrent ?? current?.items ?? NO_SESSIONS);
+  const labList = cachedLabs ?? labs?.items ?? NO_LABS;
+  const classList = cachedClasses ?? classes?.items ?? NO_CLASSES;
 
   const sessions = useMemo(
     () => mergeById(periodSessions, currentSessions),
@@ -155,28 +195,52 @@ export function useAslabDashboard(
     [labList, classList, sessions, range, now],
   );
 
-  const retry = useCallback(() => {
-    setError(null);
-    setLabs(null);
-    setClasses(null);
-    setCurrent(null);
-    setPeriodData(null);
-    setAttempt((n) => n + 1);
-  }, []);
+  const reload = useCallback(
+    (asPullRefresh: boolean) => {
+      labsCache.delete(courseKey);
+      classesCache.delete(courseKey);
+      sessionsCache.delete(currentCacheKey);
+      sessionsCache.delete(periodCacheKey);
+      setError(null);
+      if (asPullRefresh) {
+        setRefreshAttempt(attempt + 1);
+      } else {
+        setRefreshAttempt(null);
+        setLabs(null);
+        setClasses(null);
+        setCurrent(null);
+        setPeriodData(null);
+      }
+      setAttempt((n) => n + 1);
+    },
+    [attempt, courseKey, currentCacheKey, periodCacheKey],
+  );
+
+  const retry = useCallback(() => reload(false), [reload]);
+  const refresh = useCallback(() => reload(true), [reload]);
+  const refreshing =
+    !error &&
+    refreshAttempt === attempt &&
+    (!labsReady || !classesReady || !currentReady || !periodReady);
 
   return {
-    hasScope: courseIds.length > 0,
-    loading: !error && (labs === null || classes === null || current === null),
+    loading:
+      !error &&
+      !refreshing &&
+      (!labsReady ||
+        !classesReady ||
+        (period === 'all' ? !periodReady : !currentReady)),
+    refreshing,
     error,
-    periodLoading: !error && !periodReady,
+    periodLoading: !error && !refreshing && !periodReady,
     range,
     summary,
-    courseIds,
     labs: labList,
     classes: classList,
     sessions,
     now,
     retry,
+    refresh,
   };
 }
 

@@ -13,7 +13,6 @@ import {
   Card,
   EmptyState,
   ErrorState,
-  Header,
   Screen,
   SegmentedControl,
   SkeletonList,
@@ -32,7 +31,6 @@ import {
 } from '../../state';
 import { formatClock } from '../student/formatters';
 import { SessionPreviewSheet } from './SessionPreviewSheet';
-import { RootTopBar } from '../shell/RootTopBar';
 import { useCalendarViewModel } from './useCalendarViewModel';
 import { WeekStrip } from './WeekStrip';
 
@@ -50,12 +48,14 @@ const STATUS_LABEL = {
   scheduled: 'Terjadwal',
   closed: 'Tertutup',
   cancelled: 'Dibatalkan',
+  missed: 'Terlewat',
 } as const;
 const STATUS_TONE: Record<Session['status'], BadgeTone> = {
   open: 'violet',
   scheduled: 'lime',
   closed: 'neutral',
   cancelled: 'danger',
+  missed: 'pink',
 };
 
 function TimelineCard({
@@ -147,7 +147,6 @@ export function CalendarScreen({ navigation }: Props) {
   if (source.loading) {
     return (
       <Screen>
-        <RootTopBar />
         <SkeletonList variant="card" count={3} label="Memuat kalender…" />
       </Screen>
     );
@@ -155,7 +154,6 @@ export function CalendarScreen({ navigation }: Props) {
   if (source.error) {
     return (
       <Screen>
-        <RootTopBar />
         <ErrorState
           title="Gagal memuat kalender"
           message={source.error}
@@ -230,11 +228,10 @@ export function CalendarScreen({ navigation }: Props) {
 
   return (
     <Screen>
-      {/* <RootTopBar /> */}
-
-      <BackButton onPress={() => navigation.goBack()} />
-
-      <Header title={cal.monthYear} />
+      <BackButton
+        title={cal.monthYear}
+        onPress={() => navigation.goBack()}
+      />
 
       <SegmentedControl
         options={VIEWS}

@@ -1,5 +1,7 @@
-import type { PropsWithChildren } from 'react';
+import type { ComponentRef, PropsWithChildren, RefObject } from 'react';
 import {
+  KeyboardAvoidingView,
+  RefreshControl,
   ScrollView,
   type StyleProp,
   StyleSheet,
@@ -11,9 +13,12 @@ import {
   SafeAreaView,
   useSafeAreaInsets,
 } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
 
 import { colors, spacing } from '../../theme/tokens';
 import { DOCK_FAB_OVERLAP } from './BottomDock';
+
+export type ScreenScrollView = ComponentRef<typeof ScrollView>;
 
 export type ScreenProps = PropsWithChildren<{
   /**
@@ -30,6 +35,12 @@ export type ScreenProps = PropsWithChildren<{
    * to the bottom on tall phones while staying scrollable on short ones.
    */
   contentStyle?: StyleProp<ViewStyle>;
+  /** Optional ref to programmatically scroll when inputs focus. */
+  scrollRef?: RefObject<ScreenScrollView | null>;
+  /** Pull-to-refresh state (hanya berlaku bila `scroll` aktif). */
+  refreshing?: boolean;
+  /** Dipanggil saat pengguna menarik layar ke bawah untuk memuat ulang data. */
+  onRefresh?: () => void;
 }>;
 
 export function Screen({
@@ -37,6 +48,9 @@ export function Screen({
   withDock = true,
   scroll = true,
   contentStyle,
+  scrollRef,
+  refreshing = false,
+  onRefresh,
 }: ScreenProps) {
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -46,6 +60,7 @@ export function Screen({
   // layout changes, rather than a fixed pixel value.
   const isNarrow = width < 600;
 
+  const paddingTop = insets.top + spacing.lg;
   const paddingBottom = withDock
     ? DOCK_FAB_OVERLAP + spacing['2xl']
     : insets.bottom + spacing['2xl'];
@@ -64,17 +79,42 @@ export function Screen({
   );
 
   return (
-    <SafeAreaView edges={['left', 'right', 'top']} style={styles.safeArea}>
+    <SafeAreaView edges={['left', 'right']} style={styles.safeArea}>
+      <StatusBar style="dark" />
       {scroll ? (
-        <ScrollView
-          style={styles.flex}
-          contentContainerStyle={[styles.scroll, { paddingBottom }]}
-          keyboardShouldPersistTaps="handled"
-        >
-          {content}
-        </ScrollView>
+        <KeyboardAvoidingView style={styles.flex} behavior="padding">
+          <ScrollView
+            ref={scrollRef}
+            style={[styles.flex, styles.scrollSurface]}
+            contentContainerStyle={[
+              styles.scroll,
+              { paddingTop, paddingBottom },
+            ]}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            refreshControl={
+              onRefresh ? (
+                <RefreshControl
+                  refreshing={refreshing}
+                  onRefresh={onRefresh}
+                  colors={[colors.violet]}
+                  tintColor={colors.violet}
+                />
+              ) : undefined
+            }
+          >
+            {content}
+          </ScrollView>
+        </KeyboardAvoidingView>
       ) : (
-        <View style={[styles.flex, styles.scroll, { paddingBottom }]}>
+        <View
+          style={[
+            styles.flex,
+            styles.scroll,
+            styles.scrollSurface,
+            { paddingTop, paddingBottom },
+          ]}
+        >
           {content}
         </View>
       )}
@@ -84,8 +124,9 @@ export function Screen({
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.surface },
+  scrollSurface: { backgroundColor: colors.surface },
   flex: { flex: 1 },
-  scroll: { flexGrow: 1, padding: spacing.lg },
+  scroll: { flexGrow: 1, paddingHorizontal: spacing.lg },
   content: { width: '100%', alignSelf: 'stretch', gap: spacing.xl },
   // On wider devices center the content column with breathing room on both
   // sides; the max width is a fraction of the window, not a hard pixel cap.

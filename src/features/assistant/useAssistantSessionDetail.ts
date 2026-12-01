@@ -5,11 +5,16 @@ import {
   buildSessionRosterRecap,
   type SessionRecapResult,
 } from '../../domain/sessionRecapRules';
-import { isWithinOpenWindow } from '../../domain/sessionRules';
+import {
+  DEFAULT_TOLERANCE_MINUTES,
+  effectiveToleranceMinutes,
+} from '../../domain/lateToleranceRules';
+import { CHECK_IN_EARLY_MS, isWithinOpenWindow } from '../../domain/sessionRules';
 import type { AttendanceRecord, Session } from '../../domain/types';
 import { useMinuteClock } from '../../shared/time/useMinuteClock';
 import { useAssistantSessionsViewModel } from '../../state';
 import { useAssistantLeaveViewModel } from '../leave/useAssistantLeaveViewModel';
+import { formatSessionDate, formatTimeRange } from '../student/formatters';
 import { formatClock } from './formatters';
 
 export type AssistantFeedback =
@@ -25,6 +30,8 @@ export type AssistantSessionDetailViewModel = {
   session: Session | undefined;
   attendees: AttendanceRecord[];
   recap: SessionRecapResult;
+  /** Toleransi kelas sebelum sesi dibuka, salinan di sesi setelahnya. */
+  toleranceMinutes: number;
   canOpen: boolean;
   canClose: boolean;
   canEdit: boolean;
@@ -33,7 +40,8 @@ export type AssistantSessionDetailViewModel = {
   feedback: AssistantFeedback | null;
   openSession: () => Promise<void>;
   closeSession: () => Promise<void>;
-  cancelSession: () => Promise<void>;
+  cancelSession: (reason: string) => Promise<void>;
+  canReplace: boolean;
   dismissFeedback: () => void;
 };
 
@@ -54,16 +62,28 @@ function statusHintFor(session: Session | undefined, nowMs: number): string {
   if (!session) return '';
 
   switch (session.status) {
-    case 'scheduled':
-      return isWithinOpenWindow(session, nowMs)
-        ? 'Sesi siap dibuka agar praktikan dapat melakukan presensi.'
-        : 'Sesi hanya bisa dibuka mulai 15 menit sebelum jadwal sampai waktu selesai.';
+    case 'scheduled': {
+      if (isWithinOpenWindow(session, nowMs)) {
+        return 'Sesi siap dibuka agar praktikan dapat melakukan presensi.';
+      }
+      const startMs = session.startsAtMs ?? Date.parse(session.startsAt);
+      const endMs = session.endsAtMs ?? Date.parse(session.endsAt);
+      if (Number.isFinite(endMs) && nowMs > endMs) {
+        return `Waktu jadwal sesi ini sudah berakhir (${formatSessionDate(session.startsAt)}, ${formatTimeRange(session.startsAt, session.endsAt)}).`;
+      }
+      if (Number.isFinite(startMs) && nowMs < startMs - CHECK_IN_EARLY_MS) {
+        return `Belum masuk jadwal. Sesi dapat dibuka mulai 15 menit sebelum jadwal (${formatSessionDate(session.startsAt)}, ${formatClock(session.startsAt)}).`;
+      }
+      return 'Sesi hanya bisa dibuka mulai 15 menit sebelum jadwal sampai waktu selesai.';
+    }
     case 'open':
       return 'Sesi sedang terbuka. Tutup sesi bila praktikum telah selesai.';
     case 'closed':
       return 'Sesi sudah ditutup dan tidak bisa dibuka atau dibatalkan lagi.';
     case 'cancelled':
       return 'Sesi dibatalkan. Jadwal tetap terlihat oleh praktikan sebagai dibatalkan.';
+    case 'missed':
+      return 'Sesi tidak dibuka sampai jam selesai. Buat sesi pengganti untuk pertemuan ini.';
   }
 }
 
@@ -102,12 +122,20 @@ function toFeedback(
  * filter izin per sesi dan pembangunan rekap dilakukan di sini saja.
  */
 export function useSessionRosterRecap(sessionId: string) {
-  const { getSessionById, getAttendanceForSession } =
+  const { getSessionById, getAttendanceForSession, getClassById } =
     useAssistantSessionsViewModel();
   const { leaveRequests } = useAssistantLeaveViewModel();
 
   const session = getSessionById(sessionId);
   const attendees = getAttendanceForSession(sessionId);
+  const toleranceMinutes = session
+    ? effectiveToleranceMinutes(
+        session,
+        session.classId
+          ? getClassById(session.classId)?.toleranceMinutes
+          : undefined,
+      )
+    : DEFAULT_TOLERANCE_MINUTES;
 
   const recap = useMemo(
     () =>
@@ -116,19 +144,21 @@ export function useSessionRosterRecap(sessionId: string) {
         attendees,
         leaves: leaveRequests.filter((l) => l.sessionId === sessionId),
         sessionStartsAt: session?.startsAt,
-        toleranceMinutes: session?.toleranceMinutes,
+        sessionOpenedAt: session?.openedAt,
+        toleranceMinutes,
       }),
     [
       session?.participantIds,
       session?.startsAt,
-      session?.toleranceMinutes,
+      session?.openedAt,
+      toleranceMinutes,
       attendees,
       leaveRequests,
       sessionId,
     ],
   );
 
-  return { session, attendees, recap };
+  return { session, attendees, recap, toleranceMinutes };
 }
 
 /**
@@ -140,7 +170,8 @@ export function useAssistantSessionDetail(
   sessionId: string,
 ): AssistantSessionDetailViewModel {
   const viewModel = useAssistantSessionsViewModel();
-  const { session, attendees, recap } = useSessionRosterRecap(sessionId);
+  const { session, attendees, recap, toleranceMinutes } =
+    useSessionRosterRecap(sessionId);
   const [lastAction, setLastAction] = useState<LastAction | null>(null);
   const now = useMinuteClock();
 
@@ -162,8 +193,8 @@ export function useAssistantSessionDetail(
     );
   };
 
-  const cancelSession = async () => {
-    const result = await viewModel.cancelSession(sessionId);
+  const cancelSession = async (reason: string) => {
+    const result = await viewModel.cancelSession(sessionId, reason);
     setLastAction(
       result.ok
         ? { type: 'cancelled' }
@@ -187,10 +218,15 @@ export function useAssistantSessionDetail(
     session,
     attendees,
     recap,
+    toleranceMinutes,
     canOpen,
     canClose: session?.status === 'open',
     canEdit: isScheduled,
     canCancel: isScheduled,
+    // Satu pengganti per pertemuan yang dibatalkan atau terlewat (asumsi 19).
+    canReplace:
+      (session?.status === 'cancelled' || session?.status === 'missed') &&
+      !session.replacementSessionId,
     statusHint: statusHintFor(session, now.getTime()),
     feedback,
     openSession,

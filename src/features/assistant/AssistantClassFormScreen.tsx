@@ -1,10 +1,21 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import type { RootStackParamList } from '../../app/navigation';
+import { canManageLabMaster } from '../../domain/asprakScope';
+import {
+  DEFAULT_TOLERANCE_MINUTES,
+  MAX_TOLERANCE_MINUTES,
+  parseToleranceInput,
+} from '../../domain/lateToleranceRules';
+import {
+  loadAssignableUsers,
+  type AssignableUser,
+} from '../../services/firestore/assignableUserService';
 import {
   Avatar,
+  BackButton,
   Banner,
   Button,
   ConfirmSheet,
@@ -12,45 +23,142 @@ import {
   ListRow,
   Screen,
   SectionHeader,
+  SelectField,
   spacing,
   Text,
   TextField,
-  BackButton,
-  Header,
 } from '../../shared/ui';
-import { useAssistantSessionsViewModel } from '../../state';
+import { useAssistantSessionsViewModel, useAuth } from '../../state';
+import { useLabManagement } from '../labs/useLabManagement';
+import { ClassPlacementPanel } from './components/ClassPlacementPanel';
+import { UserSearchSuggestions } from './components/UserSearchSuggestions';
+
+const MAX_CLASS_ASPRAK = 2;
 
 type Props = NativeStackScreenProps<RootStackParamList, 'AssistantClassForm'>;
 
 export function AssistantClassFormScreen({ route, navigation }: Props) {
+  const { user } = useAuth();
+  const isAslab = canManageLabMaster(user?.role);
+  const classId = route.params?.classId ?? null;
+  const readOnly = !isAslab;
+
+  useEffect(() => {
+    if (!isAslab && !classId) {
+      navigation.goBack();
+    }
+  }, [isAslab, classId, navigation]);
+
   const {
     getClassById,
     createClass,
     updateClass,
-    addParticipantByEmail,
     removeParticipant,
     studentsDirectory,
   } = useAssistantSessionsViewModel();
 
-  const classId = route.params?.classId ?? null;
   const existing = classId ? getClassById(classId) : undefined;
 
   const [courseCode, setCourseCode] = useState(existing?.courseCode ?? '');
   const [courseName, setCourseName] = useState(existing?.courseName ?? '');
   const [groupName, setGroupName] = useState(existing?.groupName ?? '');
-  const [email, setEmail] = useState('');
-  const [addingParticipant, setAddingParticipant] = useState(false);
+  const { labs } = useLabManagement();
+  const [labId, setLabId] = useState<string | null>(existing?.labId ?? null);
+  const labOptions = labs
+    .filter((lab) => lab.isActive || lab.id === labId)
+    .map((lab) => ({
+      value: lab.id,
+      label: lab.name,
+      description: lab.building,
+    }));
+  const [tolerance, setTolerance] = useState(
+    String(existing?.toleranceMinutes ?? DEFAULT_TOLERANCE_MINUTES),
+  );
+  const [assistantsDirectory, setAssistantsDirectory] = useState<
+    AssignableUser[]
+  >([]);
+  const [assistantsLoaded, setAssistantsLoaded] = useState(readOnly);
+  const [selectedAsprakIds, setSelectedAsprakIds] = useState<string[]>(() =>
+    (existing?.assistantIds ?? [])
+      .filter((uid) => {
+        if (existing?.createdBy && uid === existing.createdBy) return false;
+        if (isAslab && uid === user?.uid) return false;
+        return true;
+      })
+      .slice(0, MAX_CLASS_ASPRAK),
+  );
+  const [asprakQuery, setAsprakQuery] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [removingUid, setRemovingUid] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (readOnly) {
+      return;
+    }
+    let cancelled = false;
+    loadAssignableUsers('assistant').then((list) => {
+      if (cancelled) return;
+      setAssistantsDirectory(list);
+      setAssistantsLoaded(true);
+      if (list.length > 0) {
+        const validIds = new Set(list.map((a) => a.uid));
+        setSelectedAsprakIds((prev) =>
+          prev.filter((uid) => validIds.has(uid)).slice(0, MAX_CLASS_ASPRAK),
+        );
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [readOnly]);
+
   const missing = (value: string) =>
     showErrors && !value.trim() ? 'Wajib diisi' : undefined;
+  const toleranceMinutes = parseToleranceInput(tolerance);
+  const toleranceError =
+    showErrors && toleranceMinutes === null
+      ? `Isi 0–${MAX_TOLERANCE_MINUTES} menit`
+      : undefined;
+
+  const asprakSearchTerm = asprakQuery.trim().toLowerCase();
+  const asprakMatches =
+    asprakSearchTerm.length > 0 && selectedAsprakIds.length < MAX_CLASS_ASPRAK
+      ? assistantsDirectory
+          .filter((a) => {
+            if (selectedAsprakIds.includes(a.uid)) return false;
+            return (
+              a.displayName.toLowerCase().includes(asprakSearchTerm) ||
+              a.email.toLowerCase().includes(asprakSearchTerm) ||
+              (a.nim?.toLowerCase().includes(asprakSearchTerm) ?? false)
+            );
+          })
+          .slice(0, 5)
+      : [];
+
+  const handleSelectAsprak = (asprak: AssignableUser) => {
+    setSelectedAsprakIds((prev) => {
+      if (prev.includes(asprak.uid) || prev.length >= MAX_CLASS_ASPRAK) {
+        return prev;
+      }
+      return [...prev, asprak.uid];
+    });
+    setAsprakQuery('');
+  };
+
+  const handleRemoveAsprak = (uid: string) => {
+    setSelectedAsprakIds((prev) => prev.filter((id) => id !== uid));
+  };
 
   const handleSubmit = async () => {
     setError(null);
-    if (!courseCode.trim() || !courseName.trim() || !groupName.trim()) {
+    if (
+      !courseCode.trim() ||
+      !courseName.trim() ||
+      !groupName.trim() ||
+      toleranceMinutes === null
+    ) {
       setShowErrors(true);
       return;
     }
@@ -58,6 +166,9 @@ export function AssistantClassFormScreen({ route, navigation }: Props) {
       courseCode: courseCode.trim(),
       courseName: courseName.trim(),
       groupName: groupName.trim(),
+      assistantIds: selectedAsprakIds,
+      toleranceMinutes,
+      labId,
     };
     setSubmitting(true);
     try {
@@ -76,25 +187,6 @@ export function AssistantClassFormScreen({ route, navigation }: Props) {
     }
   };
 
-  const onAddParticipant = async () => {
-    const value = email.trim();
-    if (!value || !classId || addingParticipant) return;
-    setError(null);
-    setAddingParticipant(true);
-    try {
-      const result = await addParticipantByEmail(classId, value);
-      if (!result.ok) {
-        setError(result.message || 'Gagal menambahkan peserta');
-        return;
-      }
-      setEmail('');
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Gagal menambahkan peserta');
-    } finally {
-      setAddingParticipant(false);
-    }
-  };
-
   const onConfirmRemove = async () => {
     if (!classId || !removingUid) return;
     const uid = removingUid;
@@ -107,17 +199,22 @@ export function AssistantClassFormScreen({ route, navigation }: Props) {
 
   return (
     <Screen withDock={false}>
-      <BackButton onPress={() => navigation.goBack()} />
-
-      <Header title="Detail Kelas" description="Informasi Kelas" />
+      <BackButton
+        title={classId ? 'Detail Kelas' : 'Buat Kelas Baru'}
+        onPress={() => navigation.goBack()}
+      />
 
       <View style={styles.form}>
+        <Text variant="caption" tone="muted">
+          Informasi Kelas
+        </Text>
         <TextField
           label="Kode mata kuliah"
           value={courseCode}
           onChangeText={setCourseCode}
           placeholder="Mis. PPK-101"
           autoCapitalize="characters"
+          editable={!readOnly}
           error={missing(courseCode)}
         />
         <TextField
@@ -125,15 +222,112 @@ export function AssistantClassFormScreen({ route, navigation }: Props) {
           value={courseName}
           onChangeText={setCourseName}
           placeholder="Mis. Praktikum Pemrograman"
+          editable={!readOnly}
           error={missing(courseName)}
         />
         <TextField
-          label="Nama kelas / grup"
+          label="Nama kelas"
           value={groupName}
           onChangeText={setGroupName}
           placeholder="Mis. Kelas A"
+          editable={!readOnly}
           error={missing(groupName)}
         />
+        <TextField
+          label="Toleransi keterlambatan (menit)"
+          value={tolerance}
+          onChangeText={setTolerance}
+          keyboardType="number-pad"
+          hint={`0–${MAX_TOLERANCE_MINUTES} menit setelah jadwal atau sesi dibuka, mana yang lebih akhir. Berlaku untuk sesi yang belum dibuka.`}
+          editable={!readOnly}
+          error={toleranceError}
+        />
+        {readOnly ? (
+          <TextField
+            label="Lab tetap"
+            value={
+              labs.find((lab) => lab.id === labId)?.name ?? 'Belum ditentukan'
+            }
+            editable={false}
+          />
+        ) : (
+          <SelectField
+            label="Lab tetap"
+            value={labId}
+            onChange={setLabId}
+            options={labOptions}
+            placeholder="Pilih lab tempat kelas ini praktikum"
+          />
+        )}
+      </View>
+
+      <View style={styles.section}>
+        <SectionHeader
+          title={`Asprak · ${selectedAsprakIds.length}/${MAX_CLASS_ASPRAK}`}
+        />
+        {selectedAsprakIds.length === 0 ? (
+          <Text variant="body" tone="muted">
+            {readOnly
+              ? 'Belum ada Asprak yang ditugaskan.'
+              : `Belum ada Asprak dipilih. Maksimal ${MAX_CLASS_ASPRAK} Asprak per kelas.`}
+          </Text>
+        ) : (
+          selectedAsprakIds.map((uid) => {
+            const profile =
+              uid === user?.uid
+                ? {
+                    uid: user.uid,
+                    displayName: user.displayName || 'Asprak',
+                    email: user.email,
+                  }
+                : assistantsDirectory.find((a) => a.uid === uid);
+            const title =
+              profile?.displayName ??
+              (assistantsLoaded ? 'Rekan Asprak' : 'Memuat profil Asprak...');
+            return (
+              <ListRow
+                key={uid}
+                title={title}
+                meta={readOnly ? undefined : profile?.email}
+                leading={
+                  <Avatar name={profile?.displayName ?? 'A'} tone="lavender" />
+                }
+                trailing={
+                  !readOnly ? (
+                    <IconButton
+                      icon="trash-outline"
+                      variant="ghost"
+                      accessibilityLabel={`Hapus Asprak ${profile?.displayName ?? ''}`}
+                      onPress={() => handleRemoveAsprak(uid)}
+                    />
+                  ) : undefined
+                }
+              />
+            );
+          })
+        )}
+        {!readOnly ? (
+          selectedAsprakIds.length < MAX_CLASS_ASPRAK ? (
+            <>
+              <TextField
+                label="Tambah Asprak (maks. 2)"
+                value={asprakQuery}
+                onChangeText={setAsprakQuery}
+                placeholder="Cari nama, NIM, atau email Asprak..."
+              />
+              <UserSearchSuggestions
+                matches={asprakMatches}
+                selectedUser={null}
+                onSelect={handleSelectAsprak}
+                onClearSelection={() => setAsprakQuery('')}
+              />
+            </>
+          ) : (
+            <Text variant="caption" tone="muted">
+              Kuota {MAX_CLASS_ASPRAK} Asprak per kelas sudah terpenuhi.
+            </Text>
+          )
+        ) : null}
       </View>
 
       {classId && existing ? (
@@ -143,7 +337,9 @@ export function AssistantClassFormScreen({ route, navigation }: Props) {
           />
           {existing.participantIds.length === 0 ? (
             <Text variant="body" tone="muted">
-              Belum ada peserta. Tambahkan lewat email praktikan.
+              {readOnly
+                ? 'Belum ada peserta di kelas ini.'
+                : 'Belum ada peserta. Tempatkan lewat email, NIM, atau kelas kuliah dan angkatan.'}
             </Text>
           ) : (
             existing.participantIds.map((uid) => {
@@ -152,54 +348,36 @@ export function AssistantClassFormScreen({ route, navigation }: Props) {
                 <ListRow
                   key={uid}
                   title={profile?.displayName ?? 'Profil belum termuat'}
-                  meta={profile?.email}
+                  meta={readOnly ? undefined : profile?.email}
                   leading={<Avatar name={profile?.displayName ?? '?'} />}
                   trailing={
-                    <IconButton
-                      icon="trash-outline"
-                      variant="ghost"
-                      accessibilityLabel={`Hapus ${profile?.displayName ?? 'peserta'}`}
-                      onPress={() => setRemovingUid(uid)}
-                    />
+                    !readOnly ? (
+                      <IconButton
+                        icon="trash-outline"
+                        variant="ghost"
+                        accessibilityLabel={`Hapus ${profile?.displayName ?? 'peserta'}`}
+                        onPress={() => setRemovingUid(uid)}
+                      />
+                    ) : undefined
                   }
                 />
               );
             })
           )}
-          <TextField
-            label="Email praktikan"
-            value={email}
-            onChangeText={(text) => {
-              setEmail(text);
-              if (error) setError(null);
-            }}
-            placeholder="nama@email.com"
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoCorrect={false}
-            editable={!addingParticipant}
-            onSubmitEditing={onAddParticipant}
-            rightAccessory={
-              <IconButton
-                icon="person-add-outline"
-                variant="soft"
-                accessibilityLabel="Tambah peserta"
-                disabled={!email.trim() || addingParticipant}
-                onPress={onAddParticipant}
-              />
-            }
-          />
+          {!readOnly ? <ClassPlacementPanel classId={classId} /> : null}
         </View>
       ) : null}
 
       {error ? <Banner tone="danger" title="Gagal" message={error} /> : null}
 
-      <Button
-        label={classId ? 'Simpan perubahan' : 'Buat kelas'}
-        loading={submitting}
-        disabled={submitting}
-        onPress={handleSubmit}
-      />
+      {!readOnly ? (
+        <Button
+          label={classId ? 'Simpan perubahan' : 'Buat kelas'}
+          loading={submitting}
+          disabled={submitting}
+          onPress={handleSubmit}
+        />
+      ) : null}
 
       <ConfirmSheet
         visible={removingUid !== null}

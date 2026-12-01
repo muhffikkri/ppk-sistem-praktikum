@@ -92,14 +92,14 @@ export function LoginScreen({ navigation }: Props) {
       <View style={styles.titleBlock}>
         <Text variant="display">Masuk</Text>
         <Text variant="body" tone="muted">
-          Gunakan email dan password akun praktikan atau asisten.
+          Akun Praktikan, Asprak, atau Aslab
         </Text>
       </View>
 
       {!isFirebaseConfigured ? (
         <Banner
           title="Konfigurasi Firebase belum diisi"
-          message="Salin .env.example menjadi .env dan isi EXPO_PUBLIC_FIREBASE_* sebelum masuk."
+          message="Salin .env.example menjadi .env, lalu isi EXPO_PUBLIC_FIREBASE_*"
           tone="warning"
         />
       ) : null}

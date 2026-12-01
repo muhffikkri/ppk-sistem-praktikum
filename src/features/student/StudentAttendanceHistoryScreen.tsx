@@ -8,7 +8,6 @@ import {
   EmptyState,
   ErrorState,
   Header,
-  IconButton,
   Screen,
   ScreenList,
   SkeletonList,
@@ -27,7 +26,6 @@ import {
   punctualityOf,
 } from '../attendance/punctuality';
 import { useStudentAttendanceViewModel } from '../../state';
-import { RootTopBar } from '../shell/RootTopBar';
 import { formatClock, formatSessionDate, formatTimeRange } from './formatters';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'DockTabs'>;
@@ -49,7 +47,6 @@ export function StudentAttendanceHistoryScreen({ navigation }: Props) {
   if (loading) {
     return (
       <Screen>
-        <RootTopBar />
         <SkeletonList variant="row" count={5} label="Memuat riwayat…" />
       </Screen>
     );
@@ -58,7 +55,6 @@ export function StudentAttendanceHistoryScreen({ navigation }: Props) {
   if (error) {
     return (
       <Screen>
-        <RootTopBar />
         <ErrorState
           title="Gagal memuat riwayat"
           message={error}
@@ -109,18 +105,8 @@ export function StudentAttendanceHistoryScreen({ navigation }: Props) {
       keyExtractor={(record) => record.id}
       header={
         <>
-          <RootTopBar />
           <Header
-            title="Riwayat"
-            accent="kehadiran"
-            trailing={
-              <IconButton
-                icon="calendar-outline"
-                variant="ghost"
-                accessibilityLabel="Buka kalender"
-                onPress={() => navigation.navigate('Calendar')}
-              />
-            }
+            title="Riwayat kehadiran"
           />
           <Stack gap="sm">
             <AttendanceSummary
@@ -210,7 +196,7 @@ export function StudentAttendanceHistoryScreen({ navigation }: Props) {
                 : 'Sesi tidak diketahui'
             }
             detail={session?.lab ?? session?.groupName}
-            detailIcon="location-outline"
+            detailIcon="business-outline"
             status={{
               label:
                 punctual === 'late'

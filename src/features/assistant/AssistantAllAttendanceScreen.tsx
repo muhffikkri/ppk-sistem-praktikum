@@ -28,16 +28,15 @@ import {
   type SessionAttendanceGroup,
 } from '../attendance/sessionAttendanceGroups';
 import { useAssistantSessionsViewModel } from '../../state';
-import { RootTopBar } from '../shell/RootTopBar';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'DockTabs'>;
 type Filter = 'all' | 'today' | 'week' | 'month';
 
 const FILTERS: SegmentedOption<Filter>[] = [
   { value: 'all', label: 'Semua' },
-  { value: 'today', label: 'Hari ini' },
-  { value: 'week', label: 'Minggu ini' },
-  { value: 'month', label: 'Bulan ini' },
+  { value: 'today', label: 'Hari' },
+  { value: 'week', label: 'Minggu' },
+  { value: 'month', label: 'Bulan' },
 ];
 
 const matchesFilter = (
@@ -59,7 +58,6 @@ export function AssistantAllAttendanceScreen({ navigation }: Props) {
   if (loading) {
     return (
       <Screen>
-        <RootTopBar />
         <SkeletonList variant="card" count={4} label="Memuat rekap presensi…" />
       </Screen>
     );
@@ -68,7 +66,6 @@ export function AssistantAllAttendanceScreen({ navigation }: Props) {
   if (error) {
     return (
       <Screen>
-        <RootTopBar />
         <ErrorState
           title="Gagal memuat rekap presensi"
           message={error}
@@ -103,11 +100,9 @@ export function AssistantAllAttendanceScreen({ navigation }: Props) {
       keyExtractor={(group) => group.session.id}
       header={
         <>
-          <RootTopBar />
           <Header
-            title="Rekap"
-            accent="presensi"
-            description="Riwayat sesi dan kehadiran praktikan"
+            title="Rekap presensi"
+            description="Kehadiran Praktikan per sesi"
             trailing={
               <IconButton
                 icon="calendar-outline"
@@ -141,7 +136,7 @@ export function AssistantAllAttendanceScreen({ navigation }: Props) {
             <Button
               label="Periksa Izin"
               variant="soft"
-              icon="mail-outline"
+              icon="document-text-outline"
               onPress={() => navigation.navigate('AssistantLeaveReviewList')}
             />
           </Stack>

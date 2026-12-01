@@ -21,7 +21,6 @@ import {
   type SegmentedOption,
 } from '../../shared/ui';
 import { useStudentAttendanceViewModel } from '../../state';
-import { RootTopBar } from '../shell/RootTopBar';
 import { formatClock, formatSessionDate, formatTimeRange } from './formatters';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'DockTabs'>;
@@ -39,6 +38,7 @@ const STATUS_LABEL: Record<Session['status'], string> = {
   scheduled: 'Terjadwal',
   closed: 'Tertutup',
   cancelled: 'Dibatalkan',
+  missed: 'Terlewat',
 };
 
 const STATUS_TONE: Record<Session['status'], BadgeTone> = {
@@ -46,6 +46,7 @@ const STATUS_TONE: Record<Session['status'], BadgeTone> = {
   scheduled: 'lime',
   closed: 'neutral',
   cancelled: 'danger',
+  missed: 'pink',
 };
 
 const GROUP_META: Record<
@@ -56,6 +57,7 @@ const GROUP_META: Record<
   scheduled: { caption: 'Akan datang', countTone: 'lime' },
   closed: { caption: 'Selesai / terlewat', countTone: 'neutral' },
   cancelled: { caption: 'Tidak dilaksanakan', countTone: 'danger' },
+  missed: { caption: 'Perlu sesi pengganti', countTone: 'pink' },
 };
 
 const CLOSED_PREVIEW = 2;
@@ -69,7 +71,9 @@ function SessionCard({
   record: AttendanceRecord | undefined;
   onPress: () => void;
 }) {
-  const isDone = session.status === 'closed' || session.status === 'cancelled';
+  const isDone = session.status === 'closed' ||
+    session.status === 'cancelled' ||
+    session.status === 'missed';
   const textTone = isDone ? 'muted' : 'ink';
 
   return (
@@ -165,7 +169,6 @@ export function StudentScheduleScreen({ navigation }: Props) {
   if (loading) {
     return (
       <Screen>
-        <RootTopBar />
         <SkeletonList variant="card" count={4} label="Memuat jadwal…" />
       </Screen>
     );
@@ -174,7 +177,6 @@ export function StudentScheduleScreen({ navigation }: Props) {
   if (error) {
     return (
       <Screen>
-        <RootTopBar />
         <ErrorState
           title="Gagal memuat jadwal"
           message={error}
@@ -187,13 +189,12 @@ export function StudentScheduleScreen({ navigation }: Props) {
   const sorted = [...sessions].sort(
     (a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime(),
   );
-  const openCount = sessions.filter((s) => s.status === 'open').length;
   const bySessionId = new Map(
     attendanceHistory.map((record) => [record.sessionId, record]),
   );
 
   const statuses: Session['status'][] =
-    filter === 'all' ? ['open', 'scheduled', 'closed', 'cancelled'] : [filter];
+    filter === 'all' ? ['open', 'scheduled', 'missed', 'closed', 'cancelled'] : [filter];
   const groups = statuses
     .map((status) => ({
       status,
@@ -204,7 +205,6 @@ export function StudentScheduleScreen({ navigation }: Props) {
 
   return (
     <Screen>
-      <RootTopBar />
       <Header
         title="Jadwal"
         description={`${sorted.length} sesi praktikum terdaftar`}
@@ -252,7 +252,9 @@ export function StudentScheduleScreen({ navigation }: Props) {
                   <Text
                     variant="bodyStrong"
                     tone={
-                      status === 'closed' || status === 'cancelled'
+                      status === 'closed' ||
+                      status === 'cancelled' ||
+                      status === 'missed'
                         ? 'muted'
                         : 'ink'
                     }

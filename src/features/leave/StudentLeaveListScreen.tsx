@@ -3,7 +3,6 @@ import type { RootStackParamList } from '../../app/navigation';
 import {
   BackButton,
   EmptyState,
-  Header,
   Screen,
   SectionHeader,
   Stack,
@@ -18,12 +17,7 @@ export function StudentLeaveListScreen({
   const vm = useStudentLeaveViewModel();
   return (
     <Screen>
-      <BackButton onPress={() => navigation.goBack()} />
-
-      <Header
-        title="Pengajuan Izin"
-        description="Ajukan & pantau status izin praktikum"
-      />
+      <BackButton title="Pengajuan Izin" onPress={() => navigation.goBack()} />
 
       <StudentLeaveSessionPicker
         onSelect={(sessionId) =>
@@ -44,7 +38,12 @@ export function StudentLeaveListScreen({
           />
         ) : null}
         {vm.leaveRequests.map((item) => (
-          <RequestCard key={item.id} item={item} />
+          <RequestCard
+            key={item.id}
+            item={item}
+            cancelling={vm.cancellingId === item.id}
+            onCancel={() => void vm.cancelLeaveRequest(item)}
+          />
         ))}
       </Stack>
     </Screen>

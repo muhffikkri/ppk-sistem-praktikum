@@ -33,7 +33,7 @@ export function AssistantAllSessionsScreen({ navigation }: Props) {
   if (loading) {
     return (
       <Screen>
-        <BackButton onPress={() => navigation.goBack()} />
+        <BackButton title="Semua sesi" onPress={() => navigation.goBack()} />
         <SkeletonList variant="card" count={5} label="Memuat sesi…" />
       </Screen>
     );
@@ -51,7 +51,7 @@ export function AssistantAllSessionsScreen({ navigation }: Props) {
       keyExtractor={(session) => session.id}
       header={
         <>
-          <BackButton onPress={() => navigation.goBack()} />
+          <BackButton title="Semua sesi" onPress={() => navigation.goBack()} />
           <SegmentedControl
             options={FILTERS}
             value={filter}

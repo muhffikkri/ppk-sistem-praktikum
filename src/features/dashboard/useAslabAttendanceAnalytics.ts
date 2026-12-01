@@ -8,7 +8,6 @@ import {
 } from '../../domain/labDashboardRules';
 import { fetchAslabAttendanceAnalytics } from '../../services/sessionServer/aslabAnalytics';
 import { useMinuteClock } from '../../shared/time/useMinuteClock';
-import { useCourseIds } from './useAslabDashboard';
 
 type Result = {
   key: string;
@@ -19,10 +18,11 @@ type Result = {
 export type AslabAttendanceViewModel = {
   data: AslabAttendanceAnalytics | null;
   loading: boolean;
+  refreshing: boolean;
   error: string | null;
-  hasScope: boolean;
   range: PeriodRange;
   retry: () => void;
+  refresh: () => void;
 };
 
 /**
@@ -34,10 +34,10 @@ export function useAslabAttendanceAnalytics(
   period: DashboardPeriod,
   offset: number,
 ): AslabAttendanceViewModel {
-  const courseIds = useCourseIds();
   const now = useMinuteClock();
   const dayKey = now.toDateString();
   const [attempt, setAttempt] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
 
   const range = useMemo(
@@ -47,16 +47,17 @@ export function useAslabAttendanceAnalytics(
   );
   const fromIso = range.start.toISOString();
   const toIso = range.end.toISOString();
-  const courseKey = courseIds.join('|');
-  const key = `${courseKey}|${fromIso}|${toIso}|${attempt}`;
+  const key = `${fromIso}|${toIso}|${attempt}`;
   const active = result?.key === key ? result : null;
 
   useEffect(() => {
-    if (!courseKey) return;
     let mounted = true;
-    fetchAslabAttendanceAnalytics(courseKey.split('|'), fromIso, toIso)
+    fetchAslabAttendanceAnalytics(fromIso, toIso)
       .then((data) => {
-        if (mounted) setResult({ key, data, error: null });
+        if (mounted) {
+          setResult({ key, data, error: null });
+          setRefreshing(false);
+        }
       })
       .catch((e: unknown) => {
         if (mounted) {
@@ -66,20 +67,26 @@ export function useAslabAttendanceAnalytics(
             error:
               e instanceof Error ? e.message : 'Rekap presensi gagal dimuat.',
           });
+          setRefreshing(false);
         }
       });
     return () => {
       mounted = false;
     };
-  }, [courseKey, fromIso, toIso, key]);
+  }, [fromIso, toIso, key]);
 
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
+  const refresh = useCallback(() => {
+    setRefreshing(true);
+    setAttempt((value) => value + 1);
+  }, []);
   return {
-    data: active?.data ?? null,
-    loading: Boolean(courseKey) && !active,
+    data: active?.data ?? (refreshing ? (result?.data ?? null) : null),
+    loading: !active && !refreshing,
+    refreshing,
     error: active?.error ?? null,
-    hasScope: Boolean(courseKey),
     range,
     retry,
+    refresh,
   };
 }
