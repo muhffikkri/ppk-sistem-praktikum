@@ -177,6 +177,10 @@ describe('buildLabDashboard (SRS-4.12, SRS-4.13)', () => {
           classId: 'class-tanpa-lab',
           labId: undefined,
         }),
+        session('missed', new Date(2026, 10, 24, 9), {
+          labId: 'l2',
+          status: 'missed',
+        }),
         session('first', new Date(2026, 10, 26, 14), { labId: 'l2' }),
         session('second', new Date(2026, 10, 26, 15), { labId: 'l2' }),
       ],
@@ -188,6 +192,7 @@ describe('buildLabDashboard (SRS-4.12, SRS-4.13)', () => {
 
     assert.equal(attentionCount(summary, 'session_without_lab'), 1);
     assert.equal(attentionCount(summary, 'expired_open'), 1);
+    assert.equal(attentionCount(summary, 'missed'), 1);
     assert.equal(attentionCount(summary, 'overlap'), 1);
   });
 
