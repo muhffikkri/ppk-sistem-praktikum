@@ -3,7 +3,6 @@ import test from 'node:test';
 
 import {
   CHECK_IN_EARLY_MS,
-  CHECK_IN_LATE_MS,
   cancelSessionRule,
   findOpenSessionConflict,
   isSessionLive,
@@ -152,7 +151,7 @@ test('openSessionRule: sesi closed milik sendiri tetap ditolak', () => {
   }
 });
 
-test('isWithinCheckInWindow: toleransi 10 menit setelah selesai', () => {
+test('isWithinCheckInWindow: sampai tepat jam selesai', () => {
   const open: Session = { ...session, status: 'open' };
   assert.equal(
     isWithinCheckInWindow(
@@ -161,15 +160,9 @@ test('isWithinCheckInWindow: toleransi 10 menit setelah selesai', () => {
     ),
     true,
   );
+  assert.equal(isWithinCheckInWindow(open, Date.parse(session.endsAt)), true);
   assert.equal(
-    isWithinCheckInWindow(open, Date.parse(session.endsAt) + CHECK_IN_LATE_MS),
-    true,
-  );
-  assert.equal(
-    isWithinCheckInWindow(
-      open,
-      Date.parse(session.endsAt) + CHECK_IN_LATE_MS + 1,
-    ),
+    isWithinCheckInWindow(open, Date.parse(session.endsAt) + 1),
     false,
   );
 });

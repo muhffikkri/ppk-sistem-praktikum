@@ -79,6 +79,12 @@ const ATTENTION_META: Record<
     tileBg: colors.dangerSoft,
     iconColor: colors.dangerInk,
   },
+  missed: {
+    tone: 'pink',
+    icon: 'calendar-clear-outline',
+    tileBg: colors.pinkSoft,
+    iconColor: colors.pinkInk,
+  },
   overlap: {
     tone: 'pink',
     icon: 'warning-outline',

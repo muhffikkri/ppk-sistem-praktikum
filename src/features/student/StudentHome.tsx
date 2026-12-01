@@ -1,6 +1,7 @@
 import React from 'react';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { isFinishedSession } from '../../domain/sessionRules';
 import { StyleSheet, View } from 'react-native';
 
 import type { RootStackParamList } from '../../app/navigation';
@@ -215,8 +216,7 @@ export function StudentHome({ navigation }: { navigation: Nav }) {
     .filter((s) => {
       const date = new Date(s.startsAt);
       return (
-        s.status !== 'closed' &&
-        s.status !== 'cancelled' &&
+        !isFinishedSession(s) &&
         s.id !== hero?.id &&
         date >= startOfDay &&
         date < weekEnd
@@ -320,10 +320,7 @@ export function StudentHome({ navigation }: { navigation: Nav }) {
                     {hero.courseName}
                   </Text>
                   {hero.groupName ? (
-                    <StatusBadge
-                      label={hero.groupName}
-                      tone="lime"
-                    />
+                    <StatusBadge label={hero.groupName} tone="lime" />
                   ) : null}
                 </View>
                 {hero.title ? (

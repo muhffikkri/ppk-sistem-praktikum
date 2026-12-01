@@ -38,6 +38,7 @@ const STATUS_LABEL: Record<Session['status'], string> = {
   scheduled: 'Terjadwal',
   closed: 'Tertutup',
   cancelled: 'Dibatalkan',
+  missed: 'Terlewat',
 };
 
 const STATUS_TONE: Record<Session['status'], BadgeTone> = {
@@ -45,6 +46,7 @@ const STATUS_TONE: Record<Session['status'], BadgeTone> = {
   scheduled: 'lime',
   closed: 'neutral',
   cancelled: 'danger',
+  missed: 'pink',
 };
 
 const GROUP_META: Record<
@@ -55,6 +57,7 @@ const GROUP_META: Record<
   scheduled: { caption: 'Akan datang', countTone: 'lime' },
   closed: { caption: 'Selesai / terlewat', countTone: 'neutral' },
   cancelled: { caption: 'Tidak dilaksanakan', countTone: 'danger' },
+  missed: { caption: 'Perlu sesi pengganti', countTone: 'pink' },
 };
 
 const CLOSED_PREVIEW = 2;
@@ -68,7 +71,9 @@ function SessionCard({
   record: AttendanceRecord | undefined;
   onPress: () => void;
 }) {
-  const isDone = session.status === 'closed' || session.status === 'cancelled';
+  const isDone = session.status === 'closed' ||
+    session.status === 'cancelled' ||
+    session.status === 'missed';
   const textTone = isDone ? 'muted' : 'ink';
 
   return (
@@ -189,7 +194,7 @@ export function StudentScheduleScreen({ navigation }: Props) {
   );
 
   const statuses: Session['status'][] =
-    filter === 'all' ? ['open', 'scheduled', 'closed', 'cancelled'] : [filter];
+    filter === 'all' ? ['open', 'scheduled', 'missed', 'closed', 'cancelled'] : [filter];
   const groups = statuses
     .map((status) => ({
       status,
@@ -248,7 +253,9 @@ export function StudentScheduleScreen({ navigation }: Props) {
                   <Text
                     variant="bodyStrong"
                     tone={
-                      status === 'closed' || status === 'cancelled'
+                      status === 'closed' ||
+                      status === 'cancelled' ||
+                      status === 'missed'
                         ? 'muted'
                         : 'ink'
                     }

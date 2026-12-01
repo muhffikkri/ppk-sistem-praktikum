@@ -108,7 +108,9 @@ export function buildAslabSchedule({
   const nowMs = now.getTime();
   const range = rangeFor(filter, now);
   const relevant = sessions.filter((session) => {
-    if (session.status === 'cancelled') return false;
+    if (session.status === 'cancelled' || session.status === 'missed') {
+      return false;
+    }
     if (Date.parse(session.endsAt) < nowMs && session.status !== 'open') {
       return false;
     }

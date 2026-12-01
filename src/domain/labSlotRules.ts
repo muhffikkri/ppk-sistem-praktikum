@@ -11,7 +11,7 @@
 export const HOUR_MS = 60 * 60 * 1000;
 
 /** Status sesi yang tidak lagi menempati lab. */
-const RELEASED_STATUSES = new Set(['cancelled']);
+const RELEASED_STATUSES = new Set(['cancelled', 'missed']);
 
 export type SlotWindow = {
   labId?: string | null;
