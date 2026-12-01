@@ -237,6 +237,11 @@ const AssistantSessionFormScreen = lazyScreen<'AssistantSessionForm'>(
   'AssistantSessionFormScreen',
   'Memuat formulir sesi…',
 );
+const SchedulePatternScreen = lazyScreen<'SchedulePattern'>(
+  () => import('../features/assistant/SchedulePatternScreen'),
+  'SchedulePatternScreen',
+  'Memuat pola jadwal…',
+);
 const AssistantLeaveReviewListScreen = lazyScreen<'AssistantLeaveReviewList'>(
   () => import('../features/leave/AssistantLeaveReviewListScreen'),
   'AssistantLeaveReviewListScreen',
@@ -448,6 +453,10 @@ export function AppNavigator() {
                   {/* Master lab & distribusi: route hanya ada untuk Aslab (#54). */}
                   {canManageLabMaster(user?.role) ? (
                     <Stack.Group screenOptions={{ headerShown: false }}>
+                      <Stack.Screen
+                        name="SchedulePattern"
+                        component={SchedulePatternScreen}
+                      />
                       <Stack.Screen
                         name="AssistantLabList"
                         component={AssistantLabListScreen}

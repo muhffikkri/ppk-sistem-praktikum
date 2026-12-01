@@ -279,16 +279,18 @@ export function AssistantScheduleScreen({ navigation }: Props) {
       />
 
       <View style={styles.actionRow}>
-        <View style={styles.actionButton}>
-          <Button
-            label="Buat sesi"
-            variant="primary"
-            size="sm"
-            icon="add-outline"
-            onPress={() => navigation.navigate('AssistantSessionForm', {})}
-            accessibilityHint="Membuat sesi praktikum baru"
-          />
-        </View>
+        {isAslab ? (
+          <View style={styles.actionButton}>
+            <Button
+              label="Pola jadwal"
+              variant="primary"
+              size="sm"
+              icon="add-outline"
+              onPress={() => navigation.navigate('SchedulePattern', {})}
+              accessibilityHint="Membuat sesi mingguan untuk satu kelas"
+            />
+          </View>
+        ) : null}
         <View style={styles.actionButton}>
           <Button
             label={isAslab ? 'Kelola kelas' : 'Daftar kelas'}
@@ -330,15 +332,17 @@ export function AssistantScheduleScreen({ navigation }: Props) {
           }
           description={
             filter === 'all'
-              ? 'Buat sesi pertama untuk kelas yang kamu kelola.'
+              ? isAslab
+                ? 'Buat pola jadwal mingguan untuk kelas.'
+                : 'Jadwal kelasmu dibuat Aslab lewat pola mingguan.'
               : 'Coba pilih filter status lain untuk melihat sesi lainnya.'
           }
           action={
-            filter === 'all' ? (
+            filter === 'all' && isAslab ? (
               <Button
-                label="Buat sesi"
+                label="Pola jadwal"
                 variant="primary"
-                onPress={() => navigation.navigate('AssistantSessionForm', {})}
+                onPress={() => navigation.navigate('SchedulePattern', {})}
               />
             ) : undefined
           }

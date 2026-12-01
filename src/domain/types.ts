@@ -68,6 +68,13 @@ export type Session = {
   createdAt?: string; // ISO 8601 UTC
   /** Durasi toleransi keterlambatan dalam menit (SRS-4.10, default 15 menit). */
   toleranceMinutes?: number;
+  /** Pola mingguan asal dan nomor pertemuannya (asumsi 15). */
+  patternId?: string;
+  meetingNumber?: number;
+  /** Sesi pengganti menunjuk sesi asal; sesi asal menunjuk penggantinya. */
+  replacesSessionId?: string;
+  replacementSessionId?: string;
+  cancelReason?: string;
 };
 
 export type DemoStudent = {
@@ -192,15 +199,6 @@ export type ClassInput = {
   toleranceMinutes: number;
   /** Lab tetap kelas; kosong bila Aslab belum menentukannya. */
   labId: string | null;
-};
-
-export type SessionInput = {
-  classId: string;
-  title?: string;
-  lab?: string;
-  labId?: string;
-  startsAt: string;
-  endsAt: string;
 };
 
 export type StudentAttendanceViewModel = {
