@@ -13,7 +13,6 @@ function lab(id: string, name: string): Lab {
     name,
     building: 'Gedung B',
     description: null,
-    courseId: 'IF3121',
     location: { latitude: -6.2, longitude: 106.8 },
     radiusMeters: 50,
     isActive: true,

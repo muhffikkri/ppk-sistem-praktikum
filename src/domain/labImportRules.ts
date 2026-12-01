@@ -5,7 +5,7 @@ import {
   parseCoordinate,
 } from './geofenceRules';
 
-export type ImportEntityType = 'lab' | 'praktikan' | 'asprak';
+export type ImportEntityType = 'lab' | 'praktikan';
 
 export type ImportRowStatus = 'valid' | 'warning' | 'invalid';
 
@@ -87,13 +87,12 @@ function isHeaderRow(cells: string[], entityType: ImportEntityType): boolean {
       lower.includes('latitude')
     );
   }
-  if (entityType === 'praktikan') {
-    return (
-      lower.includes('nim') || lower.includes('name') || lower.includes('nama')
-    );
-  }
   return (
-    lower.includes('nim') || lower.includes('email') || lower.includes('role')
+    lower.includes('nimoremail') ||
+    lower.includes('nim') ||
+    lower.includes('email') ||
+    lower.includes('name') ||
+    lower.includes('nama')
   );
 }
 
@@ -187,54 +186,21 @@ export function buildImportPreviewRows(
         }
         seenBatchKeys.add(key);
       }
-    } else if (entityType === 'praktikan') {
-      const [nim = '', name = '', classCode = '', labName = ''] = cells;
-      const cleanNim = nim.trim();
-      const key = cleanNim.toLowerCase();
-
-      fields = {
-        nim: cleanNim,
-        name: name.trim(),
-        classCode: classCode.trim(),
-        labName: labName.trim(),
-      };
-
-      if (!cleanNim) errors.push('NIM praktikan wajib diisi.');
-      if (!name.trim()) errors.push('Nama praktikan wajib diisi.');
-
-      if (key) {
-        if (seenBatchKeys.has(key)) {
-          errors.push(`Duplikat NIM ${cleanNim} dalam file impor.`);
-        } else if (existingKeys.has(key)) {
-          warnings.push('Praktikan sudah ada; pemrosesan bersifat idempoten.');
-        }
-        seenBatchKeys.add(key);
-      }
     } else {
-      const [nimOrEmail = '', name = '', roleRaw = 'asprak', labName = ''] =
-        cells;
-      const cleanId = nimOrEmail.trim();
-      const normalizedRole = roleRaw.trim().toLowerCase();
-      const key = cleanId.toLowerCase();
+      // Praktikan ditempatkan ke kelas tujuan lewat NIM atau email.
+      const [nimOrEmail = '', name = ''] = cells;
+      const identifier = nimOrEmail.trim();
+      const key = identifier.toLowerCase();
 
-      fields = {
-        nimOrEmail: cleanId,
-        name: name.trim(),
-        role: normalizedRole,
-        labName: labName.trim(),
-      };
+      fields = { nimOrEmail: identifier, name: name.trim() };
 
-      if (!cleanId) errors.push('NIM atau email asprak wajib diisi.');
-      if (!name.trim()) errors.push('Nama asprak wajib diisi.');
-      if (normalizedRole !== 'asprak') {
-        errors.push('Role harus "asprak".');
-      }
+      if (!identifier) errors.push('NIM atau email praktikan wajib diisi.');
 
       if (key) {
         if (seenBatchKeys.has(key)) {
-          errors.push(`Duplikat identitas ${cleanId} dalam file impor.`);
+          errors.push(`Duplikat ${identifier} dalam file impor.`);
         } else if (existingKeys.has(key)) {
-          warnings.push('Asprak sudah ada; pemrosesan bersifat idempoten.');
+          warnings.push('Praktikan sudah ada di kelas; baris dilewati.');
         }
         seenBatchKeys.add(key);
       }

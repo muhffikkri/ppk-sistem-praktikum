@@ -12,7 +12,7 @@ import {
 import {
   loadAssignableUsers,
   type AssignableUser,
-} from '../../services/firestore/labDistributionService';
+} from '../../services/firestore/assignableUserService';
 import {
   Avatar,
   BackButton,
@@ -23,12 +23,14 @@ import {
   ListRow,
   Screen,
   SectionHeader,
+  SelectField,
   spacing,
   Text,
   TextField,
 } from '../../shared/ui';
 import { useAssistantSessionsViewModel, useAuth } from '../../state';
-import { UserSearchSuggestions } from '../labs/DistributionWidgets';
+import { useLabManagement } from '../labs/useLabManagement';
+import { UserSearchSuggestions } from './components/UserSearchSuggestions';
 
 const MAX_CLASS_ASPRAK = 2;
 
@@ -50,7 +52,7 @@ export function AssistantClassFormScreen({ route, navigation }: Props) {
     getClassById,
     createClass,
     updateClass,
-    addParticipantByEmail,
+    placeStudentInClass,
     removeParticipant,
     studentsDirectory,
   } = useAssistantSessionsViewModel();
@@ -60,6 +62,15 @@ export function AssistantClassFormScreen({ route, navigation }: Props) {
   const [courseCode, setCourseCode] = useState(existing?.courseCode ?? '');
   const [courseName, setCourseName] = useState(existing?.courseName ?? '');
   const [groupName, setGroupName] = useState(existing?.groupName ?? '');
+  const { labs } = useLabManagement();
+  const [labId, setLabId] = useState<string | null>(existing?.labId ?? null);
+  const labOptions = labs
+    .filter((lab) => lab.isActive || lab.id === labId)
+    .map((lab) => ({
+      value: lab.id,
+      label: lab.name,
+      description: lab.building,
+    }));
   const [tolerance, setTolerance] = useState(
     String(existing?.toleranceMinutes ?? DEFAULT_TOLERANCE_MINUTES),
   );
@@ -77,7 +88,7 @@ export function AssistantClassFormScreen({ route, navigation }: Props) {
       .slice(0, MAX_CLASS_ASPRAK),
   );
   const [asprakQuery, setAsprakQuery] = useState('');
-  const [email, setEmail] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [addingParticipant, setAddingParticipant] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
@@ -159,6 +170,7 @@ export function AssistantClassFormScreen({ route, navigation }: Props) {
       groupName: groupName.trim(),
       assistantIds: selectedAsprakIds,
       toleranceMinutes,
+      labId,
     };
     setSubmitting(true);
     try {
@@ -178,17 +190,17 @@ export function AssistantClassFormScreen({ route, navigation }: Props) {
   };
 
   const onAddParticipant = async () => {
-    const value = email.trim();
+    const value = identifier.trim();
     if (!value || !classId || addingParticipant) return;
     setError(null);
     setAddingParticipant(true);
     try {
-      const result = await addParticipantByEmail(classId, value);
+      const result = await placeStudentInClass(classId, value);
       if (!result.ok) {
         setError(result.message || 'Gagal menambahkan peserta');
         return;
       }
-      setEmail('');
+      setIdentifier('');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Gagal menambahkan peserta');
     } finally {
@@ -251,6 +263,23 @@ export function AssistantClassFormScreen({ route, navigation }: Props) {
           editable={!readOnly}
           error={toleranceError}
         />
+        {readOnly ? (
+          <TextField
+            label="Lab tetap"
+            value={
+              labs.find((lab) => lab.id === labId)?.name ?? 'Belum ditentukan'
+            }
+            editable={false}
+          />
+        ) : (
+          <SelectField
+            label="Lab tetap"
+            value={labId}
+            onChange={setLabId}
+            options={labOptions}
+            placeholder="Pilih lab tempat kelas ini praktikum"
+          />
+        )}
       </View>
 
       <View style={styles.section}>
@@ -281,7 +310,9 @@ export function AssistantClassFormScreen({ route, navigation }: Props) {
                 key={uid}
                 title={title}
                 meta={readOnly ? undefined : profile?.email}
-                leading={<Avatar name={profile?.displayName ?? 'A'} tone="lavender" />}
+                leading={
+                  <Avatar name={profile?.displayName ?? 'A'} tone="lavender" />
+                }
                 trailing={
                   !readOnly ? (
                     <IconButton
@@ -329,7 +360,7 @@ export function AssistantClassFormScreen({ route, navigation }: Props) {
             <Text variant="body" tone="muted">
               {readOnly
                 ? 'Belum ada peserta di kelas ini.'
-                : 'Belum ada peserta. Tambahkan lewat email praktikan.'}
+                : 'Belum ada peserta. Tambahkan lewat email atau NIM praktikan.'}
             </Text>
           ) : (
             existing.participantIds.map((uid) => {
@@ -356,14 +387,13 @@ export function AssistantClassFormScreen({ route, navigation }: Props) {
           )}
           {!readOnly ? (
             <TextField
-              label="Email praktikan"
-              value={email}
+              label="Email atau NIM praktikan"
+              value={identifier}
               onChangeText={(text) => {
-                setEmail(text);
+                setIdentifier(text);
                 if (error) setError(null);
               }}
-              placeholder="nama@email.com"
-              keyboardType="email-address"
+              placeholder="nama@email.com atau NIM"
               autoCapitalize="none"
               autoCorrect={false}
               editable={!addingParticipant}
@@ -373,7 +403,7 @@ export function AssistantClassFormScreen({ route, navigation }: Props) {
                   icon="person-add-outline"
                   variant="soft"
                   accessibilityLabel="Tambah peserta"
-                  disabled={!email.trim() || addingParticipant}
+                  disabled={!identifier.trim() || addingParticipant}
                   onPress={onAddParticipant}
                 />
               }

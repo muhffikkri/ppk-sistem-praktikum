@@ -11,11 +11,10 @@ import {
 } from '../../domain/labDashboardRules';
 import type { PracticalClass, Session } from '../../domain/types';
 import {
-  fetchClassesForCourses,
-  fetchLabsForCourses,
-  fetchSessionsForCourses,
+  fetchAllClasses,
+  fetchAllLabs,
+  fetchSessionsInRange,
 } from '../../services/firestore/labDashboardService';
-import { useAuth } from '../../state';
 import { useMinuteClock } from '../../shared/time/useMinuteClock';
 
 /** Jendela sesi "saat ini": awal hari ini sampai lima minggu ke depan. */
@@ -28,7 +27,6 @@ const classesCache = new Map<string, PracticalClass[]>();
 const sessionsCache = new Map<string, Session[]>();
 
 export type AslabDashboardViewModel = {
-  hasScope: boolean;
   loading: boolean;
   refreshing: boolean;
   error: string | null;
@@ -36,7 +34,6 @@ export type AslabDashboardViewModel = {
   periodLoading: boolean;
   range: PeriodRange;
   summary: LabDashboardSummary;
-  courseIds: string[];
   labs: Lab[];
   classes: PracticalClass[];
   /** Sesi gabungan dari jendela berjalan dan periode terpilih (tanpa duplikat). */
@@ -46,15 +43,6 @@ export type AslabDashboardViewModel = {
   refresh: () => void;
 };
 
-export function useCourseIds(): string[] {
-  const { user } = useAuth();
-  // Kunci string menjaga referensi array tetap stabil antar-render profil.
-  const key = [...(user?.managedCourseIds ?? [])]
-    .filter(Boolean)
-    .sort()
-    .join('|');
-  return useMemo(() => (key ? key.split('|') : []), [key]);
-}
 
 /**
  * Menggabungkan listener lab, kelas, dan sesi dalam cakupan Aslab.
@@ -65,8 +53,8 @@ export function useAslabDashboard(
   period: DashboardPeriod,
   offset: number,
 ): AslabDashboardViewModel {
-  const courseIds = useCourseIds();
-  const courseKey = courseIds.join('|');
+  // Satu Aslab mengelola semua kelas, jadi cache cukup dikunci periode.
+  const courseKey = 'all';
   const now = useMinuteClock();
   const dayKey = now.toDateString();
   const [attempt, setAttempt] = useState(0);
@@ -110,8 +98,8 @@ export function useAslabDashboard(
 
     let cancelled = false;
     Promise.all([
-      fetchLabsForCourses(courseIds),
-      fetchClassesForCourses(courseIds),
+      fetchAllLabs(),
+      fetchAllClasses(),
     ])
       .then(([nextLabs, nextClasses]) => {
         if (cancelled) return;
@@ -126,14 +114,14 @@ export function useAslabDashboard(
     return () => {
       cancelled = true;
     };
-  }, [courseIds, courseKey, labsFetchKey, onError]);
+  }, [courseKey, labsFetchKey, onError]);
 
   const currentFetchKey = `${currentCacheKey}#${attempt}`;
   useEffect(() => {
     if (period === 'all' || sessionsCache.has(currentCacheKey)) return;
 
     let cancelled = false;
-    fetchSessionsForCourses(courseIds, currentWindow.from, currentWindow.to)
+    fetchSessionsInRange(currentWindow.from, currentWindow.to)
       .then((items) => {
         if (cancelled) return;
         sessionsCache.set(currentCacheKey, items);
@@ -145,15 +133,14 @@ export function useAslabDashboard(
     return () => {
       cancelled = true;
     };
-  }, [period, courseIds, currentWindow, currentCacheKey, currentFetchKey, onError]);
+  }, [period, currentWindow, currentCacheKey, currentFetchKey, onError]);
 
   const periodFetchKey = `${periodCacheKey}#${attempt}`;
   useEffect(() => {
     if (sessionsCache.has(periodCacheKey)) return;
 
     let cancelled = false;
-    fetchSessionsForCourses(
-      courseIds,
+    fetchSessionsInRange(
       range.start.toISOString(),
       range.end.toISOString(),
     )
@@ -168,7 +155,7 @@ export function useAslabDashboard(
     return () => {
       cancelled = true;
     };
-  }, [courseIds, range, periodCacheKey, periodFetchKey, onError]);
+  }, [range, periodCacheKey, periodFetchKey, onError]);
 
   const cachedLabs = labsCache.get(courseKey);
   const cachedClasses = classesCache.get(courseKey);
@@ -237,7 +224,6 @@ export function useAslabDashboard(
     (!labsReady || !classesReady || !currentReady || !periodReady);
 
   return {
-    hasScope: courseIds.length > 0,
     loading:
       !error &&
       !refreshing &&
@@ -249,7 +235,6 @@ export function useAslabDashboard(
     periodLoading: !error && !refreshing && !periodReady,
     range,
     summary,
-    courseIds,
     labs: labList,
     classes: classList,
     sessions,

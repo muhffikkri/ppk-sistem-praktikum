@@ -24,10 +24,9 @@ import {
   Text,
   TextField,
 } from '../../shared/ui';
-import { useAuth } from '../../state';
+import { useAssistantSessionsViewModel, useAuth } from '../../state';
 import { chooseCsv, saveCsv } from './labCsvFiles';
 import { LabAccessDenied } from './LabAccessDenied';
-import { useLabManagement } from './useLabManagement';
 
 type Props = {
   navigation: { goBack: () => void };
@@ -43,37 +42,26 @@ const CSV_FORMAT_GUIDE: Record<
     hint: 'Format per baris: name, building, latitude, longitude, radiusMeters, isActive, description',
   },
   praktikan: {
-    placeholder: '24060124120001, Budi Santoso, IF3121-A, Lab 3.1 RPL',
-    hint: 'Format per baris: nim, name, classCode, labName',
-  },
-  asprak: {
-    placeholder: 'asisten@kampus.ac.id, Siti Rahma, asprak, Lab 3.1 RPL',
-    hint: 'Format per baris: nim/email, name, role, labName',
+    placeholder: '24060124120001, Budi Santoso',
+    hint: 'Format per baris: nimOrEmail, name. Praktikan ditempatkan ke kelas tujuan.',
   },
 };
 
 export function AslabLabImportScreen({ navigation }: Props) {
   const { user } = useAuth();
   const isAuthorized = canManageLabMaster(user?.role);
-  const { labs } = useLabManagement();
-  const managedCourseIds = user?.managedCourseIds ?? [];
+  const { classes } = useAssistantSessionsViewModel();
 
   const [entityType, setEntityType] = useState<ImportEntityType>('lab');
   const [csvText, setCsvText] = useState('');
   const [rows, setRows] = useState<ImportPreviewRow[]>([]);
-  const [courseId, setCourseId] = useState<string | null>(null);
-  const [labId, setLabId] = useState<string | null>(null);
+  const [classId, setClassId] = useState<string | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [editingRowNumber, setEditingRowNumber] = useState<number | null>(null);
   const [editText, setEditText] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [summary, setSummary] = useState<ImportExecutionSummary | null>(null);
-  const eligibleLabs = labs.filter(
-    (lab) => lab.isActive && managedCourseIds.includes(lab.courseId ?? ''),
-  );
-  const selectedLab = eligibleLabs.find((lab) => lab.id === labId);
-  const targetCourse = entityType === 'lab' ? courseId : selectedLab?.courseId;
-  const canExecute = !!targetCourse && managedCourseIds.includes(targetCourse);
+  const canExecute = entityType === 'lab' || classId !== null;
 
   const readyCount = useMemo(
     () =>
@@ -177,14 +165,10 @@ export function AslabLabImportScreen({ navigation }: Props) {
   };
 
   const handleExecute = async () => {
-    if (!canExecute || !targetCourse || submitting) return;
+    if (!canExecute || submitting) return;
     setSubmitting(true);
     try {
-      const result = await executeLabImport(entityType, rows, {
-        courseId: targetCourse,
-        labId: selectedLab?.id,
-        labName: selectedLab?.name,
-      });
+      const result = await executeLabImport(entityType, rows, classId);
       setSummary(result);
     } finally {
       setSubmitting(false);
@@ -203,33 +187,24 @@ export function AslabLabImportScreen({ navigation }: Props) {
         options={[
           { value: 'lab', label: 'Lab' },
           { value: 'praktikan', label: 'Praktikan' },
-          { value: 'asprak', label: 'Asprak' },
         ]}
       />
 
       <View style={styles.section}>
         <SectionHeader title="Berkas CSV" />
-        {entityType === 'lab' ? (
+        {entityType === 'praktikan' ? (
           <SelectField
-            label="Mata kuliah"
-            value={courseId}
-            onChange={setCourseId}
-            options={managedCourseIds.map((id) => ({ value: id, label: id }))}
-            placeholder="Pilih mata kuliah"
-          />
-        ) : (
-          <SelectField
-            label="Lab tujuan"
-            value={labId}
-            onChange={setLabId}
-            options={eligibleLabs.map((lab) => ({
-              value: lab.id,
-              label: lab.name,
-              description: lab.courseCode ?? undefined,
+            label="Kelas tujuan"
+            value={classId}
+            onChange={setClassId}
+            options={classes.map((cls) => ({
+              value: cls.id,
+              label: `${cls.courseName} · ${cls.groupName}`,
+              description: cls.courseCode || undefined,
             }))}
-            placeholder="Pilih lab tujuan"
+            placeholder="Pilih kelas tujuan"
           />
-        )}
+        ) : null}
         <Button
           label="Unduh template"
           variant="outline"

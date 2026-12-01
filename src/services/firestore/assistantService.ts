@@ -11,12 +11,11 @@ import {
   writeBatch,
   updateDoc,
   deleteField,
-  arrayUnion,
 } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { openSessionOnServer } from '../sessionServer/openSession';
 import { callServerAction } from '../sessionServer/serverAction';
-import { chunkIds, groupBySession } from './batching';
+import { groupBySession } from './batching';
 import { normalizeAttendanceRecord, normalizePracticalClass } from './normalize';
 import { logServiceError, logServiceEvent, summarizeIds } from './serviceLog';
 import { validateSessionTimeBlock } from '../../domain/sessionTimeRules';
@@ -47,22 +46,6 @@ import {
 const classesCol = collection(db, 'classes');
 const sessionsCol = collection(db, 'sessions');
 const attendanceCol = collection(db, 'attendance');
-
-type LabSessionRoster = {
-  participantIds: string[];
-  assistantIds: string[];
-  courseCode: string;
-};
-
-async function loadLabSessionRoster(
-  labId: string,
-  classId: string,
-): Promise<LabSessionRoster> {
-  return callServerAction<LabSessionRoster>('/getLabSessionRoster', {
-    labId,
-    classId,
-  });
-}
 
 type AsyncFailure = { ok: false; reason: string; message: string };
 
@@ -104,48 +87,6 @@ function toFailure(e: unknown, operation: string): AsyncFailure {
 // CRUD: Classes
 // ============================================================
 
-/**
- * Sinkronisasi akses Aslab ke kelas dalam cakupan mata kuliah yang dikelola.
- * Hanya menjalankan query yang diizinkan Firestore rules (`courseCode in ...`)
- * dan mengabaikan permission-denied secara senyap bila rules terbaru belum di-deploy.
- */
-export async function syncAssistantWithClasses(
-  uid: string,
-  managedCourseIds?: readonly string[],
-): Promise<void> {
-  if (!uid || !managedCourseIds?.length) return;
-  try {
-    const chunks = chunkIds(managedCourseIds.filter(Boolean));
-    const updates: Promise<void>[] = [];
-
-    for (const courseChunk of chunks) {
-      const snap = await getDocs(
-        query(classesCol, where('courseCode', 'in', courseChunk)),
-      );
-      for (const docSnap of snap.docs) {
-        const data = docSnap.data();
-        const assistantIds: string[] = Array.isArray(data.assistantIds)
-          ? data.assistantIds
-          : [];
-        if (!assistantIds.includes(uid)) {
-          updates.push(
-            updateDoc(doc(db, 'classes', docSnap.id), {
-              assistantIds: arrayUnion(uid),
-              updatedAt: new Date().toISOString(),
-            }).catch(() => undefined),
-          );
-        }
-      }
-    }
-
-    if (updates.length > 0) {
-      await Promise.all(updates);
-    }
-  } catch {
-    // Best-effort sync; abaikan bila rules belum mengizinkan pembaruan otomatis.
-  }
-}
-
 export async function createClass(
   actorUid: string,
   input: ClassInput,
@@ -174,6 +115,7 @@ export async function createClass(
       assistantIds: Array.from(assistantUids),
       participantIds: [],
       toleranceMinutes: input.toleranceMinutes,
+      ...(input.labId ? { labId: input.labId } : {}),
       createdBy: actorUid,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -195,6 +137,7 @@ export async function updateClass(
       courseName: input.courseName,
       groupName: input.groupName,
       toleranceMinutes: input.toleranceMinutes,
+      labId: input.labId ?? deleteField(),
       updatedAt: new Date().toISOString(),
     };
     if (input.assistantIds) {
@@ -241,22 +184,61 @@ export async function deleteClass(classId: string): Promise<AsyncActionResult> {
 // CRUD: Peserta Kelas
 // ============================================================
 
-export async function addParticipantByEmail(
+/**
+ * Menulis roster kelas beserta sesi terjadwalnya dalam satu batch. Sesi yang
+ * sudah dibuka tidak disentuh: penempatan berlaku untuk sesi yang belum
+ * dibuka (proses bisnis asumsi 14), dan worker menyalin roster kelas saat buka.
+ */
+async function writeClassRoster(
   classId: string,
-  email: string,
-): Promise<AsyncActionResult> {
-  const actorUid = auth.currentUser?.uid;
-  if (!actorUid) {
-    return {
-      ok: false,
-      reason: 'unauthenticated',
-      message: 'Silakan login ulang.',
-    };
-  }
+  participantIds: string[],
+): Promise<void> {
+  const scheduled = await getDocs(
+    query(
+      sessionsCol,
+      where('classId', '==', classId),
+      where('status', '==', 'scheduled'),
+    ),
+  );
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'classes', classId), {
+    participantIds,
+    updatedAt: new Date().toISOString(),
+  });
+  scheduled.docs.forEach((session) =>
+    batch.update(session.ref, { participantIds }),
+  );
+  await batch.commit();
+}
 
+/** UID praktikan dari email (lewat server) atau NIM (query `users`, khusus Aslab). */
+async function resolveStudentUid(identifier: string): Promise<string | null> {
+  const value = identifier.trim();
+  if (value.includes('@')) {
+    try {
+      const student = await callServerAction<{ uid: string }>(
+        '/resolveStudentByEmail',
+        { email: value },
+      );
+      return student.uid || null;
+    } catch {
+      return null;
+    }
+  }
+  const snap = await getDocs(
+    query(collection(db, 'users'), where('nim', '==', value.toUpperCase())),
+  );
+  const student = snap.docs.find((item) => item.get('role') === 'student');
+  return student?.id ?? null;
+}
+
+/** Aslab menempatkan praktikan ke kelas lewat email atau NIM. */
+export async function placeStudentInClass(
+  classId: string,
+  identifier: string,
+): Promise<AsyncActionResult> {
   try {
-    const classDoc = doc(db, 'classes', classId);
-    const classSnap = await getDoc(classDoc);
+    const classSnap = await getDoc(doc(db, 'classes', classId));
     if (!classSnap.exists()) {
       return {
         ok: false,
@@ -264,57 +246,23 @@ export async function addParticipantByEmail(
         message: 'Kelas tidak ditemukan',
       };
     }
-
-    const classData = normalizePracticalClass(classSnap.id, classSnap.data());
-
-    // Resolusi email dilakukan server: klien asisten tidak boleh query users.
-    let studentUid: string | undefined;
-    try {
-      const student = await callServerAction<{ uid: string }>(
-        '/resolveStudentByEmail',
-        { email: email.trim() },
-      );
-      studentUid = student.uid;
-    } catch {
-      studentUid = undefined;
-    }
+    const studentUid = await resolveStudentUid(identifier);
     if (!studentUid) {
       return {
         ok: false,
         reason: 'user_not_found',
-        message: 'User dengan email tersebut tidak terdaftar',
+        message: 'Praktikan dengan email atau NIM tersebut belum terdaftar',
       };
     }
-
-    // Tambahkan participantIds ke kelas
-    const updatedParticipantIds = [
-      ...(classData.participantIds || []),
-      studentUid,
-    ].filter((id, idx, self) => Boolean(id) && self.indexOf(id) === idx);
-
-    const updatedAt = new Date().toISOString();
-
-    // Sync participantIds ke kelas & semua sesinya secara atomik.
-    const sessionsSnap = await getDocs(
-      query(sessionsCol, where('assistantIds', 'array-contains', actorUid)),
+    const { participantIds } = normalizePracticalClass(
+      classSnap.id,
+      classSnap.data(),
     );
-    const batch = writeBatch(db);
-    batch.update(classDoc, {
-      participantIds: updatedParticipantIds,
-      updatedAt,
-    });
-    sessionsSnap.docs
-      .filter((s: any) => s.data().classId === classId)
-      .forEach((s: any) =>
-        batch.update(s.ref, {
-          participantIds: updatedParticipantIds,
-        }),
-      );
-    await batch.commit();
-
+    if (participantIds.includes(studentUid)) return { ok: true };
+    await writeClassRoster(classId, [...participantIds, studentUid]);
     return { ok: true };
   } catch (e) {
-    return toFailure(e, 'addParticipantByEmail');
+    return toFailure(e, 'placeStudentInClass');
   }
 }
 
@@ -322,18 +270,8 @@ export async function removeParticipant(
   classId: string,
   studentUid: string,
 ): Promise<AsyncActionResult> {
-  const actorUid = auth.currentUser?.uid;
-  if (!actorUid) {
-    return {
-      ok: false,
-      reason: 'unauthenticated',
-      message: 'Silakan login ulang.',
-    };
-  }
-
   try {
-    const classDoc = doc(db, 'classes', classId);
-    const classSnap = await getDoc(classDoc);
+    const classSnap = await getDoc(doc(db, 'classes', classId));
     if (!classSnap.exists()) {
       return {
         ok: false,
@@ -341,29 +279,14 @@ export async function removeParticipant(
         message: 'Kelas tidak ditemukan',
       };
     }
-    const updatedParticipantIds = (
-      normalizePracticalClass(classSnap.id, classSnap.data()).participantIds
-    ).filter((id: string) => id !== studentUid);
-    // Sync participantIds ke kelas & semua sesinya secara atomik.
-    const sessionsSnap = await getDocs(
-      query(sessionsCol, where('assistantIds', 'array-contains', actorUid)),
+    const { participantIds } = normalizePracticalClass(
+      classSnap.id,
+      classSnap.data(),
     );
-    const batch = writeBatch(db);
-    batch.update(classDoc, {
-      participantIds: updatedParticipantIds,
-      updatedAt: new Date().toISOString(),
-    });
-    sessionsSnap.docs
-      .filter((s: any) => s.data().classId === classId)
-      .forEach((s: any) =>
-        batch.update(s.ref, {
-          participantIds: ((s.data().participantIds as string[]) || []).filter(
-            (id: string) => id !== studentUid,
-          ),
-        }),
-      );
-    await batch.commit();
-
+    await writeClassRoster(
+      classId,
+      participantIds.filter((id) => id !== studentUid),
+    );
     return { ok: true };
   } catch (e) {
     return toFailure(e, 'removeParticipant');
@@ -441,19 +364,16 @@ export async function createSession(
     }
 
     const classData = normalizePracticalClass(classSnap.id, classSnap.data());
-    const classAssistantIds = classData.assistantIds ?? [];
-    const roster = input.labId
-      ? await loadLabSessionRoster(input.labId, input.classId)
-      : null;
+    const classAssistantIds = classData.assistantIds;
     const payload: Record<string, unknown> = {
       classId: input.classId,
       courseCode: classData.courseCode ?? '',
       courseName: classData.courseName ?? '',
       groupName: classData.groupName ?? '',
-      participantIds: roster?.participantIds ?? classData.participantIds ?? [],
+      // Roster sesi mengikuti kelas; worker menyalinnya lagi saat sesi dibuka.
+      participantIds: classData.participantIds,
       assistantIds:
-        roster?.assistantIds ??
-        (classAssistantIds.length > 0 ? classAssistantIds : [actorUid]),
+        classAssistantIds.length > 0 ? classAssistantIds : [actorUid],
       startsAt: starts.toISOString(),
       endsAt: ends.toISOString(),
       startsAtMs: starts.getTime(),
@@ -534,11 +454,6 @@ export async function updateSession(
     }
     const classData = normalizePracticalClass(classSnap.id, classSnap.data());
     const sameClass = snap.data()?.classId === input.classId;
-    const sameLab = (snap.data()?.labId ?? '') === (input.labId ?? '');
-    const roster =
-      (!sameClass || !sameLab) && input.labId
-        ? await loadLabSessionRoster(input.labId, input.classId)
-        : null;
 
     const payload: Record<string, unknown> = {
       classId: input.classId,
@@ -556,11 +471,9 @@ export async function updateSession(
       payload.courseName = classData.courseName ?? '';
       payload.groupName = classData.groupName ?? '';
     }
-    if (!sameClass || !sameLab) {
-      payload.participantIds =
-        roster?.participantIds ?? classData.participantIds ?? [];
-      payload.assistantIds =
-        roster?.assistantIds ?? classData.assistantIds ?? [];
+    if (!sameClass) {
+      payload.participantIds = classData.participantIds;
+      payload.assistantIds = classData.assistantIds;
     }
 
     const previousSlots = slotIdsFor(slotWindowOf(snap.data()));
@@ -679,11 +592,16 @@ export async function closeSession(
 // Real-time listeners (onSnapshot)
 // ============================================================
 
+/**
+ * Kelas milik asisten secara real-time. Aslab mengelola semua kelas (proses
+ * bisnis asumsi 3), jadi listener-nya tanpa filter; Asprak hanya kelas yang
+ * mencantumkan UID-nya di `assistantIds`.
+ */
 export function subscribeClasses(
   uid: string,
   onClasses: (classes: PracticalClass[]) => void,
   onError: (msg: string) => void,
-  managedCourseIds?: readonly string[],
+  seesAllClasses: boolean,
 ) {
   logServiceEvent({
     service: 'assistantService',
@@ -691,102 +609,28 @@ export function subscribeClasses(
     uid,
   });
 
-  const ownQuery = query(
-    classesCol,
-    where('assistantIds', 'array-contains', uid),
-    orderBy('createdAt', 'desc'),
+  const classesQuery = seesAllClasses
+    ? query(classesCol, orderBy('createdAt', 'desc'))
+    : query(
+        classesCol,
+        where('assistantIds', 'array-contains', uid),
+        orderBy('createdAt', 'desc'),
+      );
+
+  return onSnapshot(
+    classesQuery,
+    (snap) =>
+      onClasses(snap.docs.map((d) => normalizePracticalClass(d.id, d.data()))),
+    (err) => {
+      logServiceError({
+        service: 'assistantService',
+        operation: 'subscribeClasses',
+        uid,
+        error: err,
+      });
+      onError(err.message || 'Gagal memuat kelas');
+    },
   );
-
-  const courseChunks = managedCourseIds?.length
-    ? chunkIds(managedCourseIds.filter(Boolean))
-    : [];
-
-  if (courseChunks.length === 0) {
-    return onSnapshot(
-      ownQuery,
-      (snap: any) => {
-        const classes = snap.docs.map(
-          (d: any) => normalizePracticalClass(d.id, d.data()),
-        );
-        onClasses(classes);
-      },
-      (err: any) => {
-        logServiceError({
-          service: 'assistantService',
-          operation: 'subscribeClasses',
-          uid,
-          error: err,
-        });
-        onError(err.message || 'Gagal memuat kelas');
-      },
-    );
-  }
-
-  // Untuk Aslab: gabungkan kelas tempat ia ditugaskan + kelas dalam cakupan mata kuliah.
-  const buckets = new Map<string, PracticalClass[]>();
-  const emitMerged = () => {
-    const byId = new Map<string, PracticalClass>();
-    for (const list of buckets.values()) {
-      for (const cls of list) byId.set(cls.id, cls);
-    }
-    const merged = [...byId.values()].sort((a, b) =>
-      (b.createdAt ?? '').localeCompare(a.createdAt ?? ''),
-    );
-    onClasses(merged);
-  };
-
-  const unsubs: (() => void)[] = [];
-  unsubs.push(
-    onSnapshot(
-      ownQuery,
-      (snap: any) => {
-        buckets.set(
-          'own',
-          snap.docs.map(
-            (d: any) => normalizePracticalClass(d.id, d.data()),
-          ),
-        );
-        emitMerged();
-      },
-      (err: any) => {
-        logServiceError({
-          service: 'assistantService',
-          operation: 'subscribeClasses',
-          uid,
-          error: err,
-        });
-        onError(err.message || 'Gagal memuat kelas');
-      },
-    ),
-  );
-
-  courseChunks.forEach((courseChunk, index) => {
-    const key = `course:${index}`;
-    const q = query(classesCol, where('courseCode', 'in', courseChunk));
-    unsubs.push(
-      onSnapshot(
-        q,
-        (snap: any) => {
-          buckets.set(
-            key,
-            snap.docs.map(
-              (d: any) => normalizePracticalClass(d.id, d.data()),
-            ),
-          );
-          emitMerged();
-        },
-        () => {
-          // Abaikan bila cakupan belum punya dokumen yang cocok.
-          buckets.set(key, []);
-          emitMerged();
-        },
-      ),
-    );
-  });
-
-  return () => {
-    for (const unsub of unsubs) unsub();
-  };
 }
 
 export function subscribeSessions(

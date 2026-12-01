@@ -184,6 +184,8 @@ export type ClassInput = {
   groupName: string;
   assistantIds?: string[];
   toleranceMinutes: number;
+  /** Lab tetap kelas; kosong bila Aslab belum menentukannya. */
+  labId: string | null;
 };
 
 export type SessionInput = {
