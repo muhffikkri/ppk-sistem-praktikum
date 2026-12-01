@@ -11,6 +11,10 @@ export type UserProfile = {
   email: string;
   role: UserRole;
   nim?: string;
+  /** Kelas kuliah, mis. "A"; dasar penempatan per angkatan oleh Aslab. */
+  studentClass?: string;
+  /** Angkatan (tahun masuk). */
+  cohort?: number;
   managedCourseIds?: string[];
   createdAt: string; // ISO 8601 UTC
 };
@@ -190,6 +194,8 @@ export type AuthContextValue = {
     email: string;
     password: string;
     nim: string;
+    studentClass: string;
+    cohort: string;
   }) => Promise<AsyncActionResult>;
   loginWithGoogle: () => Promise<AsyncActionResult>;
   setUserRole: (role: UserRole) => Promise<AsyncActionResult>;

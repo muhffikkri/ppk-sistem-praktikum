@@ -988,14 +988,51 @@ const profile = (uid: string, email: string, role: string) => ({
 
 await signInWithEmailAndPassword(auth, 'stranger@rules.test', PASSWORD);
 check(
-  'user tanpa undangan daftar sebagai praktikan',
+  'daftar dengan angkatan di luar rentang',
   await attempt(() =>
-    setDoc(
-      doc(db, 'users', 'stranger'),
-      profile('stranger', 'stranger@rules.test', 'student'),
-    ),
+    setDoc(doc(db, 'users', 'stranger'), {
+      ...profile('stranger', 'stranger@rules.test', 'student'),
+      studentClass: 'A',
+      cohort: 1999,
+    }),
+  ),
+  'denied',
+);
+check(
+  'daftar dengan kelas kuliah berformat salah',
+  await attempt(() =>
+    setDoc(doc(db, 'users', 'stranger'), {
+      ...profile('stranger', 'stranger@rules.test', 'student'),
+      studentClass: 'a b',
+      cohort: 2023,
+    }),
+  ),
+  'denied',
+);
+check(
+  'user tanpa undangan daftar sebagai praktikan dengan kelas kuliah dan angkatan',
+  await attempt(() =>
+    setDoc(doc(db, 'users', 'stranger'), {
+      ...profile('stranger', 'stranger@rules.test', 'student'),
+      studentClass: 'A',
+      cohort: 2023,
+    }),
   ),
   'allowed',
+);
+check(
+  'mengubah angkatan menjadi teks',
+  await attempt(() =>
+    updateDoc(doc(db, 'users', 'stranger'), { cohort: '2023' }),
+  ),
+  'denied',
+);
+check(
+  'membaca penempatan menunggu',
+  await attempt(() =>
+    getDoc(doc(db, 'pending_placements', 'k1__x@rules.test')),
+  ),
+  'denied',
 );
 check(
   'user tanpa undangan mengangkat diri jadi asisten',

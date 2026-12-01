@@ -6,7 +6,7 @@ import {
   summarizeImportExecution,
 } from '../../domain/labImportRules';
 import { callServerAction } from '../sessionServer/serverAction';
-import { placeStudentInClass } from './assistantService';
+import { placeStudents, placementMessage } from '../sessionServer/enrollment';
 import { logServiceError } from './serviceLog';
 
 const headers: Record<ImportEntityType, string> = {
@@ -42,10 +42,13 @@ async function importRow(
   }
 
   if (!classId) return { ok: false, message: 'Pilih kelas tujuan.' };
-  const result = await placeStudentInClass(classId, fields.nimOrEmail);
-  return result.ok
-    ? { ok: true, message: 'Praktikan ditempatkan.' }
-    : { ok: false, message: result.message };
+  const result = await placeStudents(classId, {
+    identifiers: [fields.nimOrEmail],
+  });
+  if (!result.ok) return { ok: false, message: result.message };
+  return result.data.invalid.length
+    ? { ok: false, message: 'Email atau NIM tidak valid.' }
+    : { ok: true, message: placementMessage(result.data) };
 }
 
 /** Lab diimpor lewat worker; praktikan ditempatkan ke kelas tujuan. */

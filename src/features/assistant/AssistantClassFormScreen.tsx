@@ -30,6 +30,7 @@ import {
 } from '../../shared/ui';
 import { useAssistantSessionsViewModel, useAuth } from '../../state';
 import { useLabManagement } from '../labs/useLabManagement';
+import { ClassPlacementPanel } from './components/ClassPlacementPanel';
 import { UserSearchSuggestions } from './components/UserSearchSuggestions';
 
 const MAX_CLASS_ASPRAK = 2;
@@ -52,7 +53,6 @@ export function AssistantClassFormScreen({ route, navigation }: Props) {
     getClassById,
     createClass,
     updateClass,
-    placeStudentInClass,
     removeParticipant,
     studentsDirectory,
   } = useAssistantSessionsViewModel();
@@ -88,8 +88,6 @@ export function AssistantClassFormScreen({ route, navigation }: Props) {
       .slice(0, MAX_CLASS_ASPRAK),
   );
   const [asprakQuery, setAsprakQuery] = useState('');
-  const [identifier, setIdentifier] = useState('');
-  const [addingParticipant, setAddingParticipant] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -186,25 +184,6 @@ export function AssistantClassFormScreen({ route, navigation }: Props) {
       setError(e instanceof Error ? e.message : 'Gagal menyimpan kelas');
     } finally {
       setSubmitting(false);
-    }
-  };
-
-  const onAddParticipant = async () => {
-    const value = identifier.trim();
-    if (!value || !classId || addingParticipant) return;
-    setError(null);
-    setAddingParticipant(true);
-    try {
-      const result = await placeStudentInClass(classId, value);
-      if (!result.ok) {
-        setError(result.message || 'Gagal menambahkan peserta');
-        return;
-      }
-      setIdentifier('');
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Gagal menambahkan peserta');
-    } finally {
-      setAddingParticipant(false);
     }
   };
 
@@ -360,7 +339,7 @@ export function AssistantClassFormScreen({ route, navigation }: Props) {
             <Text variant="body" tone="muted">
               {readOnly
                 ? 'Belum ada peserta di kelas ini.'
-                : 'Belum ada peserta. Tambahkan lewat email atau NIM praktikan.'}
+                : 'Belum ada peserta. Tempatkan lewat email, NIM, atau kelas kuliah dan angkatan.'}
             </Text>
           ) : (
             existing.participantIds.map((uid) => {
@@ -385,30 +364,7 @@ export function AssistantClassFormScreen({ route, navigation }: Props) {
               );
             })
           )}
-          {!readOnly ? (
-            <TextField
-              label="Email atau NIM praktikan"
-              value={identifier}
-              onChangeText={(text) => {
-                setIdentifier(text);
-                if (error) setError(null);
-              }}
-              placeholder="nama@email.com atau NIM"
-              autoCapitalize="none"
-              autoCorrect={false}
-              editable={!addingParticipant}
-              onSubmitEditing={onAddParticipant}
-              rightAccessory={
-                <IconButton
-                  icon="person-add-outline"
-                  variant="soft"
-                  accessibilityLabel="Tambah peserta"
-                  disabled={!identifier.trim() || addingParticipant}
-                  onPress={onAddParticipant}
-                />
-              }
-            />
-          ) : null}
+          {!readOnly ? <ClassPlacementPanel classId={classId} /> : null}
         </View>
       ) : null}
 

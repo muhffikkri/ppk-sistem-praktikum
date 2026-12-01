@@ -380,6 +380,20 @@ export function StudentHome({ navigation }: { navigation: Nav }) {
               </View>
             </View>
           </Card>
+        ) : classes.length === 0 ? (
+          <EmptyState
+            icon="people-outline"
+            title="Kamu belum ditempatkan di kelas"
+            description="Aslab menempatkan Praktikan lewat email, NIM, atau kelas kuliah dan angkatan. Hubungi Aslab bila jadwal belum muncul."
+            action={
+              <Button
+                label="Muat ulang"
+                variant="outline"
+                icon="refresh-outline"
+                onPress={retry}
+              />
+            }
+          />
         ) : (
           <EmptyState
             icon="calendar-outline"

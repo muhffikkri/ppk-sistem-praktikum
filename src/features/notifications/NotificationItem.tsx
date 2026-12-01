@@ -16,6 +16,11 @@ const icons: Record<NotificationType, IconName> = {
   fine_issued: 'receipt-outline',
   payment_success: 'checkmark-circle-outline',
   payment_failed: 'alert-circle-outline',
+  session_cancelled: 'close-circle-outline',
+  leave_submitted: 'document-text-outline',
+  leave_manual: 'document-text-outline',
+  attendance_manual: 'checkmark-done-outline',
+  fine_waived: 'receipt-outline',
 };
 
 type Props = {

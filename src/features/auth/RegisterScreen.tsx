@@ -4,6 +4,12 @@ import { StyleSheet, View } from 'react-native';
 
 import type { AuthStackParamList } from '../../app/navigation';
 import { normalizeNim, NIM_INVALID } from '../../domain/nim';
+import {
+  COHORT_INVALID,
+  STUDENT_CLASS_INVALID,
+  normalizeCohort,
+  normalizeStudentClass,
+} from '../../domain/studentGroup';
 import { isFirebaseConfigured } from '../../services/firebase';
 import {
   Banner,
@@ -27,6 +33,8 @@ const FIELD_MESSAGES: string[] = [
   EMAIL_REQUIRED,
   PASSWORD_TOO_SHORT,
   NIM_INVALID,
+  STUDENT_CLASS_INVALID,
+  COHORT_INVALID,
 ];
 
 export function RegisterScreen({ navigation }: Props) {
@@ -35,6 +43,8 @@ export function RegisterScreen({ navigation }: Props) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [nim, setNim] = useState('');
+  const [studentClass, setStudentClass] = useState('');
+  const [cohort, setCohort] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -49,6 +59,9 @@ export function RegisterScreen({ navigation }: Props) {
   const passwordError =
     localError === PASSWORD_TOO_SHORT ? localError : undefined;
   const nimError = localError === NIM_INVALID ? localError : undefined;
+  const studentClassError =
+    localError === STUDENT_CLASS_INVALID ? localError : undefined;
+  const cohortError = localError === COHORT_INVALID ? localError : undefined;
 
   const clearRegisterError = () => {
     setRegisterError(null);
@@ -74,6 +87,14 @@ export function RegisterScreen({ navigation }: Props) {
       setLocalError(NIM_INVALID);
       return;
     }
+    if (!normalizeStudentClass(studentClass)) {
+      setLocalError(STUDENT_CLASS_INVALID);
+      return;
+    }
+    if (!normalizeCohort(cohort)) {
+      setLocalError(COHORT_INVALID);
+      return;
+    }
     if (!email.trim()) {
       setLocalError(EMAIL_REQUIRED);
       return;
@@ -85,7 +106,14 @@ export function RegisterScreen({ navigation }: Props) {
 
     setSubmitting(true);
     try {
-      const res = await register({ displayName, email, password, nim });
+      const res = await register({
+        displayName,
+        email,
+        password,
+        nim,
+        studentClass,
+        cohort,
+      });
       if (!res.ok) {
         setRegisterError(res.message);
       }
@@ -132,6 +160,39 @@ export function RegisterScreen({ navigation }: Props) {
           editable={!submitting}
           error={nimError}
         />
+
+        <View style={styles.row}>
+          <View style={styles.cell}>
+            <TextField
+              label="Kelas kuliah"
+              value={studentClass}
+              onChangeText={(val) => {
+                setStudentClass(val);
+                if (localError) setLocalError(null);
+              }}
+              placeholder="A"
+              autoCapitalize="characters"
+              autoCorrect={false}
+              editable={!submitting}
+              error={studentClassError}
+            />
+          </View>
+          <View style={styles.cell}>
+            <TextField
+              label="Angkatan"
+              value={cohort}
+              onChangeText={(val) => {
+                setCohort(val);
+                if (localError) setLocalError(null);
+              }}
+              placeholder="2023"
+              keyboardType="number-pad"
+              maxLength={4}
+              editable={!submitting}
+              error={cohortError}
+            />
+          </View>
+        </View>
 
         <TextField
           label="Email"
@@ -210,4 +271,6 @@ export function RegisterScreen({ navigation }: Props) {
 const styles = StyleSheet.create({
   fields: { gap: spacing.md },
   actions: { gap: spacing.sm },
+  row: { flexDirection: 'row', gap: spacing.sm },
+  cell: { flex: 1 },
 });

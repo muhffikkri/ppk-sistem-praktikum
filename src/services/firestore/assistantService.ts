@@ -14,7 +14,6 @@ import {
 } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { openSessionOnServer } from '../sessionServer/openSession';
-import { callServerAction } from '../sessionServer/serverAction';
 import { groupBySession } from './batching';
 import { normalizeAttendanceRecord, normalizePracticalClass } from './normalize';
 import { logServiceError, logServiceEvent, summarizeIds } from './serviceLog';
@@ -203,61 +202,6 @@ async function writeClassRoster(
     batch.update(session.ref, { participantIds }),
   );
   await batch.commit();
-}
-
-/** UID praktikan dari email (lewat server) atau NIM (query `users`, khusus Aslab). */
-async function resolveStudentUid(identifier: string): Promise<string | null> {
-  const value = identifier.trim();
-  if (value.includes('@')) {
-    try {
-      const student = await callServerAction<{ uid: string }>(
-        '/resolveStudentByEmail',
-        { email: value },
-      );
-      return student.uid || null;
-    } catch {
-      return null;
-    }
-  }
-  const snap = await getDocs(
-    query(collection(db, 'users'), where('nim', '==', value.toUpperCase())),
-  );
-  const student = snap.docs.find((item) => item.get('role') === 'student');
-  return student?.id ?? null;
-}
-
-/** Aslab menempatkan praktikan ke kelas lewat email atau NIM. */
-export async function placeStudentInClass(
-  classId: string,
-  identifier: string,
-): Promise<AsyncActionResult> {
-  try {
-    const classSnap = await getDoc(doc(db, 'classes', classId));
-    if (!classSnap.exists()) {
-      return {
-        ok: false,
-        reason: 'class_not_found',
-        message: 'Kelas tidak ditemukan',
-      };
-    }
-    const studentUid = await resolveStudentUid(identifier);
-    if (!studentUid) {
-      return {
-        ok: false,
-        reason: 'user_not_found',
-        message: 'Praktikan dengan email atau NIM tersebut belum terdaftar',
-      };
-    }
-    const { participantIds } = normalizePracticalClass(
-      classSnap.id,
-      classSnap.data(),
-    );
-    if (participantIds.includes(studentUid)) return { ok: true };
-    await writeClassRoster(classId, [...participantIds, studentUid]);
-    return { ok: true };
-  } catch (e) {
-    return toFailure(e, 'placeStudentInClass');
-  }
 }
 
 export async function removeParticipant(
