@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import type { RootStackParamList } from '../../app/navigation';
 import { openDockTab } from '../../app/openDockTab';
@@ -18,13 +18,13 @@ import {
   ConfirmSheet,
   EmptyState,
   ErrorState,
-  NotificationDot,
+  QuickActionGrid,
   Screen,
   SectionHeader,
   SkeletonList,
   StatusBadge,
   Text,
-  type IconName,
+  type QuickAction,
 } from '../../shared/ui';
 import { formatSessionDate } from '../../shared/format/date';
 import { useTransientFeedback } from '../../shared/navigation/useTransientFeedback';
@@ -37,6 +37,7 @@ import { formatTimeRange } from '../student/formatters';
 type Nav = NativeStackNavigationProp<RootStackParamList, 'DockTabs'>;
 
 const UPCOMING_PREVIEW_LIMIT = 2;
+const MONTH_SHORT = new Intl.DateTimeFormat('id-ID', { month: 'short' });
 
 /** "A" -> "Kelas A", tanpa menggandakan "Kelas" pada data yang sudah lengkap. */
 function classLabel(groupName: string): string {
@@ -47,72 +48,6 @@ function classLabel(groupName: string): string {
     return `Kelas ${name.replace(/^kelompok\s+/i, '')}`;
   }
   return `Kelas ${name}`;
-}
-
-const QUICK_TONE = {
-  lime: {
-    bg: colors.limeSoft,
-    border: colors.limeBorder,
-    fg: colors.limeInk,
-  },
-  blue: {
-    bg: colors.blueSoft,
-    border: colors.blueBorder,
-    fg: colors.blue,
-  },
-  violet: {
-    bg: colors.lavenderSubtle,
-    border: colors.lavender,
-    fg: colors.violet,
-  },
-  pink: {
-    bg: colors.pinkSoft,
-    border: colors.pinkBorder,
-    fg: colors.pinkInk,
-  },
-  neutral: {
-    bg: colors.surface,
-    border: colors.border,
-    fg: colors.inkMuted,
-  },
-} as const;
-
-function QuickAction({
-  icon,
-  label,
-  tone,
-  dot,
-  onPress,
-}: {
-  icon: IconName;
-  label: string;
-  tone: keyof typeof QUICK_TONE;
-  dot?: boolean;
-  onPress: () => void;
-}) {
-  const t = QUICK_TONE[tone];
-  return (
-    <Card
-      onPress={onPress}
-      accessibilityLabel={dot ? `${label}, ada notifikasi belum dibaca` : label}
-      style={[
-        styles.quickAction,
-        { backgroundColor: t.bg, borderColor: t.border },
-      ]}
-    >
-      <View style={styles.quickIconContainer}>
-        <Ionicons name={icon} size={26} color={t.fg} />
-        {dot ? <NotificationDot /> : null}
-      </View>
-      <Text
-        variant="captionStrong"
-        numberOfLines={1}
-        style={[styles.quickLabel, { color: t.fg }]}
-      >
-        {label}
-      </Text>
-    </Card>
-  );
 }
 
 function UpcomingSessionCard({
@@ -133,9 +68,7 @@ function UpcomingSessionCard({
           {new Date(session.startsAt).getDate()}
         </Text>
         <Text variant="caption" tone="muted">
-          {new Date(session.startsAt).toLocaleString('id-ID', {
-            month: 'short',
-          })}
+          {MONTH_SHORT.format(new Date(session.startsAt))}
         </Text>
       </View>
       <View style={styles.scheduleText}>
@@ -186,7 +119,7 @@ export function AssistantHome({ navigation }: { navigation: Nav }) {
         <ErrorState
           title="Gagal memuat sesi"
           message={vm.error}
-          hint="Periksa koneksi internet lalu coba lagi. Sesi yang tersimpan akan muncul kembali."
+          hint="Periksa koneksi internet lalu coba lagi"
           onRetry={vm.retry}
         />
       </Screen>
@@ -240,15 +173,51 @@ export function AssistantHome({ navigation }: { navigation: Nav }) {
     showFeedback(
       result.ok
         ? {
-          tone: 'success',
-          title: kind === 'open' ? 'Sesi dibuka' : 'Sesi ditutup',
-          message: active.courseName,
-        }
-        : { tone: 'danger', title: 'Aksi gagal', message: result.message },
+            tone: 'success',
+            title: kind === 'open' ? 'Sesi dibuka' : 'Sesi ditutup',
+            message: active.courseName,
+          }
+        : {
+            tone: 'danger',
+            title: kind === 'open' ? 'Sesi gagal dibuka' : 'Sesi gagal ditutup',
+            message: result.message,
+          },
     );
   };
 
-  const displayName = user?.displayName?.trim() || 'Asisten';
+  const displayName = user?.displayName?.trim() || 'Asprak';
+
+  const quickActions: QuickAction[] = [
+    {
+      key: 'sessions',
+      icon: 'calendar-outline',
+      label: 'Semua sesi',
+      tone: 'lime',
+      onPress: () => navigation.navigate('AssistantAllSessions'),
+    },
+    {
+      key: 'classes',
+      icon: 'school-outline',
+      label: 'Daftar kelas',
+      tone: 'blue',
+      onPress: () => navigation.navigate('AssistantClassList'),
+    },
+    {
+      key: 'maps',
+      icon: 'map-outline',
+      label: 'Peta lab',
+      tone: 'violet',
+      onPress: () => navigation.navigate('LabMaps'),
+    },
+    {
+      key: 'leave',
+      icon: 'document-text-outline',
+      label: 'Periksa izin',
+      tone: 'pink',
+      dot: pending.length > 0,
+      onPress: () => navigation.navigate('AssistantLeaveReviewList'),
+    },
+  ];
 
   return (
     <Screen
@@ -261,7 +230,7 @@ export function AssistantHome({ navigation }: { navigation: Nav }) {
       {topBar}
       <View style={styles.feed}>
         <Card
-          accessibilityLabel="Buka profil asisten"
+          accessibilityLabel="Buka profil"
           accessibilityHint="Membuka layar profil dan pengaturan akun"
           onPress={() => openDockTab(navigation, 'Profile')}
           style={styles.profileCard}
@@ -278,13 +247,10 @@ export function AssistantHome({ navigation }: { navigation: Nav }) {
                   >
                     {displayName}
                   </Text>
-                  <StatusBadge
-                    label="Asprak"
-                    tone="lavender"
-                  />
+                  <StatusBadge label="Asprak" tone="lavender" />
                 </View>
                 <Text variant="caption" tone="muted" numberOfLines={1}>
-                  {user?.email || 'Akun asisten'}
+                  {user?.email || 'Akun Asprak'}
                 </Text>
               </View>
             </View>
@@ -377,7 +343,7 @@ export function AssistantHome({ navigation }: { navigation: Nav }) {
                   numberOfLines={1}
                   style={styles.heroLabText}
                 >
-                  {active.lab ?? 'Lokasi laboratorium belum ditentukan'}
+                  {active.lab ?? 'Lab belum ditentukan'}
                 </Text>
               </View>
 
@@ -385,30 +351,25 @@ export function AssistantHome({ navigation }: { navigation: Nav }) {
                 <View style={styles.heroStatPill}>
                   <Ionicons name="people" size={14} color={colors.lime} />
                   <Text variant="captionStrong" tone="onDark">
-                    {`${records.length} / ${participants.length} Hadir`}
+                    {`Hadir ${records.length}/${participants.length}`}
                   </Text>
                 </View>
 
                 {active.status === 'open' ? (
-                  <Pressable
-                    style={styles.heroCtaDanger}
+                  <Button
+                    label="Tutup sesi"
+                    size="sm"
+                    variant="destructive"
                     onPress={() => setConfirmClose(true)}
-                  >
-                    <Text variant="captionStrong" tone="onDark">
-                      Tutup sesi
-                    </Text>
-                    <Ionicons name="close-circle-outline" size={16} color={colors.onPrimary} />
-                  </Pressable>
+                  />
                 ) : canOpenActive ? (
-                  <Pressable
-                    style={styles.heroCta}
+                  <Button
+                    label="Buka sesi"
+                    size="sm"
+                    variant="accent"
+                    loading={busy}
                     onPress={() => run('open')}
-                  >
-                    <Text variant="captionStrong" tone="ink">
-                      Buka sesi
-                    </Text>
-                    <Ionicons name="arrow-forward" size={14} color={colors.ink} />
-                  </Pressable>
+                  />
                 ) : (
                   <Text variant="caption" tone="onDarkMuted">
                     Dibuka saat sesi dimulai
@@ -421,7 +382,7 @@ export function AssistantHome({ navigation }: { navigation: Nav }) {
           <EmptyState
             icon="calendar-outline"
             title="Belum ada sesi"
-            description="Jadwal kelasmu dibuat Aslab lewat pola mingguan."
+            description="Jadwal kelasmu dibuat Aslab lewat pola mingguan"
             action={
               <Button
                 label="Lihat kelas"
@@ -432,39 +393,7 @@ export function AssistantHome({ navigation }: { navigation: Nav }) {
           />
         )}
 
-        <View style={styles.section}>
-          <View style={styles.quickGrid}>
-            <View style={styles.quickRow}>
-              <QuickAction
-                icon="calendar-outline"
-                label="Semua Sesi"
-                tone="lime"
-                onPress={() => navigation.navigate('AssistantAllSessions')}
-              />
-              <QuickAction
-                icon="school-outline"
-                label="Daftar Kelas"
-                tone="blue"
-                onPress={() => navigation.navigate('AssistantClassList')}
-              />
-            </View>
-            <View style={styles.quickRow}>
-              <QuickAction
-                icon="map-outline"
-                label="Peta Lab"
-                tone="violet"
-                onPress={() => navigation.navigate('LabMaps')}
-              />
-              <QuickAction
-                icon="document-text-outline"
-                label="Periksa Izin"
-                tone="pink"
-                dot={pending.length > 0}
-                onPress={() => navigation.navigate('AssistantLeaveReviewList')}
-              />
-            </View>
-          </View>
-        </View>
+        <QuickActionGrid actions={quickActions} columns={2} />
 
         {upcomingPreview.length > 0 ? (
           <View style={styles.section}>
@@ -490,7 +419,7 @@ export function AssistantHome({ navigation }: { navigation: Nav }) {
         <ConfirmSheet
           visible={confirmClose}
           title="Tutup sesi?"
-          description="Praktikan tidak bisa presensi lagi setelah sesi ditutup."
+          description="Praktikan tidak bisa absen lagi setelah sesi ditutup"
           confirmLabel="Tutup sesi"
           tone="danger"
           loading={busy}
@@ -570,27 +499,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.full,
     backgroundColor: colors.onInkRaised,
   },
-  heroCta: {
-    minHeight: 38,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.lg,
-    borderRadius: radius['2xl'],
-    backgroundColor: colors.lime,
-  },
-  heroCtaDanger: {
-    minHeight: 38,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.lg,
-    borderRadius: radius['2xl'],
-    backgroundColor: colors.danger,
-  },
-
   scheduleCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -607,27 +515,4 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   scheduleText: { flex: 1, gap: spacing.xs },
-
-  quickGrid: { gap: spacing.sm },
-  quickRow: { flexDirection: 'row', gap: spacing.sm },
-  quickAction: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.xs,
-    minHeight: 88,
-    borderRadius: radius['2xl'],
-    borderWidth: 1,
-    ...shadow.card,
-  },
-  quickIconContainer: {
-    position: 'relative',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  quickLabel: {
-    textAlign: 'center',
-  },
 });
