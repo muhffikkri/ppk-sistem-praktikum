@@ -31,6 +31,14 @@ service cloud.firestore {
       return !('nim' in data) || (data.nim is string && data.nim.matches('^[A-Z0-9]{6,20}$'));
     }
 
+    // Kelas kuliah dan angkatan opsional; pola sama dengan domain/studentGroup.ts.
+    function validStudentGroup(data) {
+      return (!('studentClass' in data)
+          || (data.studentClass is string && data.studentClass.matches('^[A-Z0-9]{1,10}$')))
+        && (!('cohort' in data)
+          || (data.cohort is int && data.cohort >= 2000 && data.cohort <= 2100));
+    }
+
     function validStudentNim(data) {
       return !('studentNim' in data)
         || (data.studentNim is string && data.studentNim.matches('^[A-Z0-9]{6,20}$'));
@@ -130,13 +138,15 @@ service cloud.firestore {
         )
         && request.resource.data.displayName is string
         && request.resource.data.displayName.size() > 0
-        && validNim(request.resource.data);
+        && validNim(request.resource.data)
+        && validStudentGroup(request.resource.data);
 
       allow update: if isSignedIn()
         && request.auth.uid == uid
         && request.resource.data.uid == resource.data.uid
         && request.resource.data.email == resource.data.email
         && validNim(request.resource.data)
+        && validStudentGroup(request.resource.data)
         && request.resource.data.get('managedCourseIds', null) == resource.data.get('managedCourseIds', null)
         && (
           request.resource.data.role == resource.data.role
