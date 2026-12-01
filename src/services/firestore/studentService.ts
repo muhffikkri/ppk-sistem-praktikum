@@ -1,17 +1,10 @@
 import {
   collection,
-  doc,
-  getDoc,
   onSnapshot,
   orderBy,
   query,
-  setDoc,
   where,
 } from 'firebase/firestore';
-import {
-  checkInFailureMessage,
-  checkInRule,
-} from '../../domain/attendanceRules';
 import {
   AsyncActionResult,
   AttendanceRecord,
@@ -20,7 +13,6 @@ import {
   UserProfile,
 } from '../../domain/types';
 import { db } from '../firebase';
-import { issueFineIfLate } from './fineService';
 import { normalizeAttendanceRecord, normalizePracticalClass } from './normalize';
 import { logServiceError } from './serviceLog';
 export type {
@@ -126,96 +118,4 @@ export function subscribeStudentAttendance(
       onError(err.message || 'Gagal memuat riwayat presensi.');
     },
   );
-}
-
-function errorCode(e: unknown): string {
-  return typeof e === 'object' && e !== null && 'code' in e
-    ? String((e as { code?: unknown }).code)
-    : '';
-}
-
-export async function checkInStudent(input: {
-  session: Session;
-  student: UserProfile;
-  existing: AttendanceRecord[];
-}): Promise<AsyncActionResult> {
-  const { session, student, existing } = input;
-
-  const validation = checkInRule(
-    session,
-    { id: student.uid, displayName: student.displayName },
-    existing,
-  );
-
-  if (!validation.ok) {
-    return {
-      ok: false,
-      reason: validation.reason,
-      message: checkInFailureMessage(validation.reason),
-    };
-  }
-
-  // ID deterministik = anti-duplikasi di sisi server: setDoc ke dokumen yang
-  // sudah ada diperlakukan sebagai update, dan rules melarang update.
-  const attendanceId = `${session.id}_${student.uid}`;
-  const attendanceRef = doc(db, 'attendance', attendanceId);
-
-  try {
-    const payload: AttendanceRecord = {
-      id: attendanceId,
-      sessionId: session.id,
-      classId: session.classId ?? '',
-      studentId: student.uid,
-      studentName: student.displayName,
-      ...(student.nim ? { studentNim: student.nim } : {}),
-      checkedInAt: new Date().toISOString(),
-    };
-    await setDoc(attendanceRef, payload);
-    // Terbitkan tagihan denda jika presensi terlambat (SRS-4.11)
-    void issueFineIfLate(db, { session, attendance: payload });
-    return { ok: true };
-  } catch (e) {
-    logServiceError({
-      service: 'studentService',
-      operation: 'checkInStudent',
-      scope: attendanceId,
-      uid: student.uid,
-      error: e,
-    });
-    if (errorCode(e) === 'permission-denied') {
-      try {
-        const snap = await getDoc(attendanceRef);
-        if (snap.exists()) {
-          return {
-            ok: false,
-            reason: 'already_checked_in',
-            message: 'Kamu sudah presensi di sesi ini.',
-          };
-        }
-      } catch {
-        // Abaikan kegagalan pengecekan, lanjut sebagai forbidden.
-      }
-
-      return {
-        ok: false,
-        reason: 'forbidden',
-        message:
-          'Presensi ditolak. Pastikan sesi terbuka dan kamu terdaftar di kelas ini.',
-      };
-    }
-
-    if (errorCode(e) === 'unavailable') {
-      return {
-        ok: false,
-        reason: 'network_error',
-        message: 'Koneksi bermasalah. Coba lagi.',
-      };
-    }
-
-    return {
-      ok: false,
-      reason: 'unknown_error',
-      message: 'Presensi gagal. Coba lagi.',
-    };
-  }
 }

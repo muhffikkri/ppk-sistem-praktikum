@@ -15,6 +15,7 @@ import {
   StatRow,
   Text,
   BackButton,
+  TextField,
 } from '../../shared/ui';
 import { formatClock, formatSessionDate, formatTimeRange } from './formatters';
 import { useAssistantSessionDetail } from './useAssistantSessionDetail';
@@ -34,6 +35,7 @@ export function AssistantSessionDetailScreen({ route, navigation }: Props) {
     canClose,
     canEdit,
     canCancel,
+    canReplace,
     statusHint,
     feedback,
     openSession,
@@ -43,6 +45,7 @@ export function AssistantSessionDetailScreen({ route, navigation }: Props) {
   } = useAssistantSessionDetail(sessionId);
   const [sheet, setSheet] = useState<'open' | 'close' | 'cancel' | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
 
   if (!session) {
     return (
@@ -59,6 +62,8 @@ export function AssistantSessionDetailScreen({ route, navigation }: Props) {
 
   const confirmAction = async () => {
     if (!sheet) return;
+    // Alasan pembatalan wajib (asumsi 18); sheet tetap terbuka sampai diisi.
+    if (sheet === 'cancel' && !cancelReason.trim()) return;
     setSubmitting(true);
     try {
       if (sheet === 'open') {
@@ -66,7 +71,7 @@ export function AssistantSessionDetailScreen({ route, navigation }: Props) {
       } else if (sheet === 'close') {
         await closeSession();
       } else if (sheet === 'cancel') {
-        await cancelSession();
+        await cancelSession(cancelReason);
       }
     } finally {
       setSubmitting(false);
@@ -168,10 +173,21 @@ export function AssistantSessionDetailScreen({ route, navigation }: Props) {
         ) : null}
         {canEdit ? (
           <Button
-            label="Edit sesi"
+            label="Geser sesi"
             variant="soft"
             onPress={() =>
               navigation.navigate('AssistantSessionForm', { sessionId })
+            }
+          />
+        ) : null}
+        {canReplace ? (
+          <Button
+            label="Buat sesi pengganti"
+            variant="soft"
+            onPress={() =>
+              navigation.navigate('AssistantSessionForm', {
+                replacesSessionId: sessionId,
+              })
             }
           />
         ) : null}
@@ -221,7 +237,16 @@ export function AssistantSessionDetailScreen({ route, navigation }: Props) {
           void confirmAction();
         }}
         onCancel={() => setSheet(null)}
-      />
+      >
+        {sheet === 'cancel' ? (
+          <TextField
+            label="Alasan pembatalan"
+            value={cancelReason}
+            onChangeText={setCancelReason}
+            placeholder="Mis. Asprak sakit"
+          />
+        ) : null}
+      </ConfirmSheet>
     </Screen>
   );
 }

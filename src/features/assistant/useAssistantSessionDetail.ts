@@ -40,7 +40,8 @@ export type AssistantSessionDetailViewModel = {
   feedback: AssistantFeedback | null;
   openSession: () => Promise<void>;
   closeSession: () => Promise<void>;
-  cancelSession: () => Promise<void>;
+  cancelSession: (reason: string) => Promise<void>;
+  canReplace: boolean;
   dismissFeedback: () => void;
 };
 
@@ -192,8 +193,8 @@ export function useAssistantSessionDetail(
     );
   };
 
-  const cancelSession = async () => {
-    const result = await viewModel.cancelSession(sessionId);
+  const cancelSession = async (reason: string) => {
+    const result = await viewModel.cancelSession(sessionId, reason);
     setLastAction(
       result.ok
         ? { type: 'cancelled' }
@@ -222,6 +223,10 @@ export function useAssistantSessionDetail(
     canClose: session?.status === 'open',
     canEdit: isScheduled,
     canCancel: isScheduled,
+    // Satu pengganti per pertemuan yang dibatalkan atau terlewat (asumsi 19).
+    canReplace:
+      (session?.status === 'cancelled' || session?.status === 'missed') &&
+      !session.replacementSessionId,
     statusHint: statusHintFor(session, now.getTime()),
     feedback,
     openSession,

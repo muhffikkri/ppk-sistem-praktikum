@@ -32,9 +32,11 @@ function AppNavigation() {
   const readyRole = readyUser?.role ?? null;
   const openPushTarget = useCallback(
     (target: PushTarget) => {
-      if (!navigation.isReady() || !readyUid || readyRole !== 'student')
-        return false;
-      const route = notificationRoute(target);
+      if (!navigation.isReady() || !readyUid || !readyRole) return false;
+      const route = notificationRoute(
+        target,
+        readyRole === 'student' ? 'student' : 'staff',
+      );
       if (
         !route ||
         !navigation.getRootState()?.routeNames.includes(route.screen)

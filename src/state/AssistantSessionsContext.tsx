@@ -14,10 +14,7 @@ import {
   createClass,
   updateClass,
   deleteClass,
-  placeStudentInClass,
   removeParticipant,
-  createSession,
-  updateSession,
   cancelSession,
   openSession,
   closeSession,
@@ -39,8 +36,17 @@ import {
   AttendanceRecord,
   AsyncActionResult,
   ClassInput,
-  SessionInput,
 } from '../domain/types';
+import {
+  createReplacementSession,
+  rescheduleSession,
+  type MeetingInput,
+} from '../services/sessionServer/scheduleActions';
+import {
+  placeStudents,
+  type PlacementRequest,
+  type PlacementResult,
+} from '../services/sessionServer/enrollment';
 import { useAuth } from './AuthContext';
 
 const unauthenticated = (): {
@@ -55,6 +61,10 @@ const unauthenticated = (): {
 
 // Shared empty result so sessions without attendance keep a stable reference.
 const NO_RECORDS: AttendanceRecord[] = [];
+
+/** Layar hanya butuh berhasil/gagal; data dari worker tidak dipakai. */
+const toVoid = (result: AsyncActionResult<unknown>): AsyncActionResult =>
+  result.ok ? { ok: true } : result;
 
 const forbidden = (): {
   ok: false;
@@ -76,16 +86,22 @@ export type AssistantSessionsViewModel = {
   getAttendanceForSession: (sessionId: string) => AttendanceRecord[];
   openSession: (sessionId: string) => Promise<AsyncActionResult>;
   closeSession: (sessionId: string) => Promise<AsyncActionResult>;
-  createSession: (input: SessionInput) => Promise<AsyncActionResult<string>>;
-  updateSession: (
+  rescheduleSession: (
     sessionId: string,
-    input: SessionInput,
+    meeting: MeetingInput,
   ) => Promise<AsyncActionResult>;
-  cancelSession: (sessionId: string) => Promise<AsyncActionResult>;
-  placeStudentInClass: (
+  createReplacementSession: (
+    originalSessionId: string,
+    meeting: MeetingInput,
+  ) => Promise<AsyncActionResult>;
+  cancelSession: (
+    sessionId: string,
+    reason: string,
+  ) => Promise<AsyncActionResult>;
+  placeStudents: (
     classId: string,
-    identifier: string,
-  ) => Promise<AsyncActionResult>;
+    request: PlacementRequest,
+  ) => Promise<AsyncActionResult<PlacementResult>>;
   removeParticipant: (
     classId: string,
     studentUid: string,
@@ -420,21 +436,24 @@ export const AssistantSessionsProvider = ({
         enabled ? openSession(sessionId) : Promise.resolve(forbidden()),
       closeSession: (sessionId: string) =>
         enabled ? closeSession(sessionId) : Promise.resolve(forbidden()),
-      createSession: (input: SessionInput) =>
-        !enabled
-          ? Promise.resolve(forbidden())
-          : uid
-            ? createSession(uid, input)
-            : Promise.resolve(unauthenticated()),
-      updateSession: (sessionId: string, input: SessionInput) =>
+      rescheduleSession: async (sessionId: string, meeting: MeetingInput) =>
         enabled
-          ? updateSession(sessionId, input)
+          ? toVoid(await rescheduleSession(sessionId, meeting))
+          : forbidden(),
+      createReplacementSession: async (
+        originalSessionId: string,
+        meeting: MeetingInput,
+      ) =>
+        enabled
+          ? toVoid(await createReplacementSession(originalSessionId, meeting))
+          : forbidden(),
+      cancelSession: (sessionId: string, reason: string) =>
+        enabled
+          ? cancelSession(sessionId, reason)
           : Promise.resolve(forbidden()),
-      cancelSession: (sessionId: string) =>
-        enabled ? cancelSession(sessionId) : Promise.resolve(forbidden()),
-      placeStudentInClass: (classId: string, identifier: string) =>
+      placeStudents: (classId: string, request: PlacementRequest) =>
         enabled
-          ? placeStudentInClass(classId, identifier)
+          ? placeStudents(classId, request)
           : Promise.resolve(forbidden()),
       removeParticipant: (classId: string, studentUid: string) =>
         enabled

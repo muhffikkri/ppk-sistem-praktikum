@@ -14,28 +14,21 @@ import {
 } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { openSessionOnServer } from '../sessionServer/openSession';
-import { callServerAction } from '../sessionServer/serverAction';
 import { groupBySession } from './batching';
 import { normalizeAttendanceRecord, normalizePracticalClass } from './normalize';
 import { logServiceError, logServiceEvent, summarizeIds } from './serviceLog';
-import { validateSessionTimeBlock } from '../../domain/sessionTimeRules';
 import {
   releasableAfterClose,
   slotIdsFor,
   type SlotWindow,
 } from '../../domain/labSlotRules';
-import {
-  findSlotConflict,
-  labConflictFailure,
-  queueSlotChanges,
-} from './labSlotService';
+import { queueSlotChanges } from './labSlotService';
 import { cancelSessionRule, closeSessionRule } from '../../domain/sessionRules';
 import {
   PracticalClass,
   Session,
   AttendanceRecord,
   ClassInput,
-  SessionInput,
   AsyncActionResult,
 } from '../../domain/types';
 
@@ -211,61 +204,6 @@ async function writeClassRoster(
   await batch.commit();
 }
 
-/** UID praktikan dari email (lewat server) atau NIM (query `users`, khusus Aslab). */
-async function resolveStudentUid(identifier: string): Promise<string | null> {
-  const value = identifier.trim();
-  if (value.includes('@')) {
-    try {
-      const student = await callServerAction<{ uid: string }>(
-        '/resolveStudentByEmail',
-        { email: value },
-      );
-      return student.uid || null;
-    } catch {
-      return null;
-    }
-  }
-  const snap = await getDocs(
-    query(collection(db, 'users'), where('nim', '==', value.toUpperCase())),
-  );
-  const student = snap.docs.find((item) => item.get('role') === 'student');
-  return student?.id ?? null;
-}
-
-/** Aslab menempatkan praktikan ke kelas lewat email atau NIM. */
-export async function placeStudentInClass(
-  classId: string,
-  identifier: string,
-): Promise<AsyncActionResult> {
-  try {
-    const classSnap = await getDoc(doc(db, 'classes', classId));
-    if (!classSnap.exists()) {
-      return {
-        ok: false,
-        reason: 'class_not_found',
-        message: 'Kelas tidak ditemukan',
-      };
-    }
-    const studentUid = await resolveStudentUid(identifier);
-    if (!studentUid) {
-      return {
-        ok: false,
-        reason: 'user_not_found',
-        message: 'Praktikan dengan email atau NIM tersebut belum terdaftar',
-      };
-    }
-    const { participantIds } = normalizePracticalClass(
-      classSnap.id,
-      classSnap.data(),
-    );
-    if (participantIds.includes(studentUid)) return { ok: true };
-    await writeClassRoster(classId, [...participantIds, studentUid]);
-    return { ok: true };
-  } catch (e) {
-    return toFailure(e, 'placeStudentInClass');
-  }
-}
-
 export async function removeParticipant(
   classId: string,
   studentUid: string,
@@ -315,194 +253,18 @@ function slotWindowOf(data: Record<string, unknown> | undefined): SlotWindow {
   };
 }
 
-/**
- * Commit batch sesi + slot. Bila rules menolak karena slot sudah terisi
- * sesi lain (balapan setelah pengecekan awal), kembalikan pesan bentrok.
- */
-async function commitWithSlots(
-  batch: ReturnType<typeof writeBatch>,
-  slotIds: readonly string[],
-  sessionId: string,
-): Promise<AsyncActionResult | null> {
-  try {
-    await batch.commit();
-    return null;
-  } catch (e) {
-    const conflict = await findSlotConflict(slotIds, sessionId).catch(
-      () => null,
-    );
-    if (conflict) return labConflictFailure(conflict);
-    throw e;
-  }
-}
-
-export async function createSession(
-  actorUid: string,
-  input: SessionInput,
-): Promise<AsyncActionResult<string>> {
-  try {
-    // Guard blok waktu sebelum menulis (#69).
-    const starts = new Date(input.startsAt);
-    const ends = new Date(input.endsAt);
-    const timeBlock = validateSessionTimeBlock(starts, ends);
-    if (!timeBlock.ok) {
-      return {
-        ok: false,
-        reason: 'validation_error',
-        message: timeBlock.message,
-      };
-    }
-
-    const classDoc = doc(db, 'classes', input.classId);
-    const classSnap = await getDoc(classDoc);
-    if (!classSnap.exists()) {
-      return {
-        ok: false,
-        reason: 'class_not_found',
-        message: 'Kelas tujuan tidak ditemukan',
-      };
-    }
-
-    const classData = normalizePracticalClass(classSnap.id, classSnap.data());
-    const classAssistantIds = classData.assistantIds;
-    const payload: Record<string, unknown> = {
-      classId: input.classId,
-      courseCode: classData.courseCode ?? '',
-      courseName: classData.courseName ?? '',
-      groupName: classData.groupName ?? '',
-      // Roster sesi mengikuti kelas; worker menyalinnya lagi saat sesi dibuka.
-      participantIds: classData.participantIds,
-      assistantIds:
-        classAssistantIds.length > 0 ? classAssistantIds : [actorUid],
-      startsAt: starts.toISOString(),
-      endsAt: ends.toISOString(),
-      startsAtMs: starts.getTime(),
-      endsAtMs: ends.getTime(),
-      status: 'scheduled',
-      openedAt: null,
-      closedAt: null,
-      createdBy: actorUid,
-      createdAt: new Date().toISOString(),
-    };
-
-    if (input.title) payload.title = input.title;
-    if (input.lab) payload.lab = input.lab;
-    if (input.labId) payload.labId = input.labId;
-
-    const sessionRef = doc(sessionsCol);
-    const slotIds = slotIdsFor({
-      labId: input.labId,
-      startsAtMs: starts.getTime(),
-      endsAtMs: ends.getTime(),
-    });
-    // Cek awal untuk pesan yang jelas; rules tetap menjadi penjaga atomik.
-    const conflict = await findSlotConflict(slotIds, sessionRef.id);
-    if (conflict) return labConflictFailure(conflict);
-
-    const batch = writeBatch(db);
-    batch.set(sessionRef, payload);
-    queueSlotChanges(batch, [], slotIds, {
-      sessionId: sessionRef.id,
-      courseName: String(payload.courseName),
-      groupName: String(payload.groupName),
-      createdBy: actorUid,
-    });
-    const slotFailure = await commitWithSlots(batch, slotIds, sessionRef.id);
-    if (slotFailure) return slotFailure as AsyncActionResult<string>;
-
-    return { ok: true, data: sessionRef.id };
-  } catch (e) {
-    return toFailure(e, 'createSession');
-  }
-}
-
-export async function updateSession(
-  sessionId: string,
-  input: SessionInput,
-): Promise<AsyncActionResult> {
-  try {
-    const sessionDoc = doc(db, 'sessions', sessionId);
-    const snap = await getDoc(sessionDoc);
-    if (!snap.exists()) {
-      return {
-        ok: false,
-        reason: 'session_not_found',
-        message: 'Sesi tidak ditemukan',
-      };
-    }
-
-    const starts = new Date(input.startsAt);
-    const ends = new Date(input.endsAt);
-    const timeBlock = validateSessionTimeBlock(starts, ends);
-    if (!timeBlock.ok) {
-      return {
-        ok: false,
-        reason: 'validation_error',
-        message: timeBlock.message,
-      };
-    }
-
-    // Kelas bisa diganti saat edit: samakan nama, peserta, dan asisten.
-    const classDoc = doc(db, 'classes', input.classId);
-    const classSnap = await getDoc(classDoc);
-    if (!classSnap.exists()) {
-      return {
-        ok: false,
-        reason: 'class_not_found',
-        message: 'Kelas tujuan tidak ditemukan',
-      };
-    }
-    const classData = normalizePracticalClass(classSnap.id, classSnap.data());
-    const sameClass = snap.data()?.classId === input.classId;
-
-    const payload: Record<string, unknown> = {
-      classId: input.classId,
-      startsAt: starts.toISOString(),
-      endsAt: ends.toISOString(),
-      startsAtMs: starts.getTime(),
-      endsAtMs: ends.getTime(),
-      updatedAt: new Date().toISOString(),
-      title: input.title || deleteField(),
-      lab: input.lab || deleteField(),
-      labId: input.labId || deleteField(),
-    };
-    if (!sameClass) {
-      payload.courseCode = classData.courseCode ?? '';
-      payload.courseName = classData.courseName ?? '';
-      payload.groupName = classData.groupName ?? '';
-    }
-    if (!sameClass) {
-      payload.participantIds = classData.participantIds;
-      payload.assistantIds = classData.assistantIds;
-    }
-
-    const previousSlots = slotIdsFor(slotWindowOf(snap.data()));
-    const nextSlots = slotIdsFor({
-      labId: input.labId,
-      startsAtMs: starts.getTime(),
-      endsAtMs: ends.getTime(),
-    });
-    const newSlots = nextSlots.filter((id) => !previousSlots.includes(id));
-    const conflict = await findSlotConflict(newSlots, sessionId);
-    if (conflict) return labConflictFailure(conflict);
-
-    const batch = writeBatch(db);
-    batch.update(sessionDoc, payload);
-    queueSlotChanges(batch, previousSlots, nextSlots, {
-      sessionId,
-      courseName: String(payload.courseName ?? snap.data()?.courseName ?? ''),
-      groupName: String(payload.groupName ?? snap.data()?.groupName ?? ''),
-      createdBy: auth.currentUser?.uid ?? '',
-    });
-    return (await commitWithSlots(batch, newSlots, sessionId)) ?? { ok: true };
-  } catch (e) {
-    return toFailure(e, 'updateSession');
-  }
-}
-
 export async function cancelSession(
   sessionId: string,
+  reason: string,
 ): Promise<AsyncActionResult> {
+  const cancelReason = reason.trim();
+  if (!cancelReason) {
+    return {
+      ok: false,
+      reason: 'validation_error',
+      message: 'Alasan pembatalan wajib diisi.',
+    };
+  }
   try {
     const sessionDoc = doc(db, 'sessions', sessionId);
     const snap = await getDoc(sessionDoc);
@@ -525,6 +287,7 @@ export async function cancelSession(
     batch.update(sessionDoc, {
       status: result.updatedSession.status,
       cancelledAt: result.updatedSession.cancelledAt,
+      cancelReason,
     });
     queueSlotChanges(batch, slotIdsFor(slotWindowOf(snap.data())), [], {
       sessionId,

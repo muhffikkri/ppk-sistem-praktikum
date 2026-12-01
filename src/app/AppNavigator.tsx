@@ -237,6 +237,11 @@ const AssistantSessionFormScreen = lazyScreen<'AssistantSessionForm'>(
   'AssistantSessionFormScreen',
   'Memuat formulir sesi…',
 );
+const SchedulePatternScreen = lazyScreen<'SchedulePattern'>(
+  () => import('../features/assistant/SchedulePatternScreen'),
+  'SchedulePatternScreen',
+  'Memuat pola jadwal…',
+);
 const AssistantLeaveReviewListScreen = lazyScreen<'AssistantLeaveReviewList'>(
   () => import('../features/leave/AssistantLeaveReviewListScreen'),
   'AssistantLeaveReviewListScreen',
@@ -256,6 +261,11 @@ const AslabLabImportScreen = lazyScreen<'AslabLabImport'>(
   () => import('../features/labs/AslabLabImportScreen'),
   'AslabLabImportScreen',
   'Memuat laboratorium…',
+);
+const AslabInviteAssistantsScreen = lazyScreen<'AslabInviteAssistants'>(
+  () => import('../features/dashboard/AslabInviteAssistantsScreen'),
+  'AslabInviteAssistantsScreen',
+  'Memuat undangan…',
 );
 const AslabAttendanceRosterScreen = lazyScreen<'AslabAttendanceRoster'>(
   () => import('../features/dashboard/AslabAttendanceRosterScreen'),
@@ -449,6 +459,10 @@ export function AppNavigator() {
                   {canManageLabMaster(user?.role) ? (
                     <Stack.Group screenOptions={{ headerShown: false }}>
                       <Stack.Screen
+                        name="SchedulePattern"
+                        component={SchedulePatternScreen}
+                      />
+                      <Stack.Screen
                         name="AssistantLabList"
                         component={AssistantLabListScreen}
                       />
@@ -459,6 +473,10 @@ export function AppNavigator() {
                       <Stack.Screen
                         name="AslabLabImport"
                         component={AslabLabImportScreen}
+                      />
+                      <Stack.Screen
+                        name="AslabInviteAssistants"
+                        component={AslabInviteAssistantsScreen}
                       />
                       <Stack.Screen
                         name="AslabAttendanceRoster"
@@ -504,14 +522,14 @@ export function AppNavigator() {
                   fab={
                     actorRole === 'praktikan'
                       ? {
-                        glyph: 'qr-code',
-                        label: 'Scan presensi',
-                        onPress: () => {
-                          navigation.navigate('BarcodeScan', {
-                            fromDock: true,
-                          });
-                        },
-                      }
+                          glyph: 'qr-code',
+                          label: 'Scan presensi',
+                          onPress: () => {
+                            navigation.navigate('BarcodeScan', {
+                              fromDock: true,
+                            });
+                          },
+                        }
                       : undefined
                   }
                 />
