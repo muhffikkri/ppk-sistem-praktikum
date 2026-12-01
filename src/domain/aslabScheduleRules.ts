@@ -12,7 +12,7 @@ import { periodRange, type PeriodRange } from './labDashboardRules';
 import { isSessionLive } from './sessionRules';
 import type { PracticalClass, Session } from './types';
 
-export type AslabScheduleFilter = 'all' | 'today' | 'week';
+export type AslabScheduleFilter = 'all' | 'today' | 'week' | 'month';
 
 export type AslabScheduleGroup = {
   labId: string;
@@ -32,6 +32,7 @@ export type AslabScheduleSummary = {
 };
 
 function rangeFor(filter: AslabScheduleFilter, now: Date): PeriodRange | null {
+  if (filter === 'month') return periodRange('month', 0, now);
   if (filter === 'week') return periodRange('week', 0, now);
   if (filter === 'today') {
     const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());

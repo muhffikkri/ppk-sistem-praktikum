@@ -105,7 +105,7 @@ export function Button({
         [rest, pressedFill],
       ),
     };
-  }, [showDisabledLook, loading, rest, pressedFill]);
+  });
   const pressShadowStyle = usePressShadow(progress, shadow.card);
 
   return (

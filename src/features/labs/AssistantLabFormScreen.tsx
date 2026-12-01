@@ -147,7 +147,7 @@ function LabForm({
   const [name, setName] = useState(existing?.name ?? '');
   const [courseId, setCourseId] = useState(
     existing?.courseId ??
-      (managedCourseIds.length === 1 ? managedCourseIds[0] : null),
+    (managedCourseIds.length === 1 ? managedCourseIds[0] : null),
   );
   const [building, setBuilding] = useState(existing?.building ?? '');
   const [description, setDescription] = useState(existing?.description ?? '');
@@ -231,7 +231,7 @@ function LabForm({
       if (result.reason === 'lab_in_use') {
         setLabInUsePrompt(
           result.message ||
-            'Lab ini masih digunakan oleh sesi. Nonaktifkan lab agar riwayat sesi dan presensi tetap aman.',
+          'Lab ini masih digunakan oleh sesi. Nonaktifkan lab agar riwayat sesi dan presensi tetap aman.',
         );
         return;
       }
@@ -301,11 +301,6 @@ function LabForm({
 
       <View style={styles.form}>
         <SectionHeader title="Titik lokasi" />
-        <Text variant="body" tone="muted">
-          Pilih lokasi lab langsung di peta atau gunakan lokasi saat ini. Anda
-          juga dapat mengetik koordinat manual di bawah.
-        </Text>
-
         <View style={styles.pickerActions}>
           <Button
             label="Pilih Titik di Peta"
@@ -322,15 +317,6 @@ function LabForm({
             onPress={handleUseGPS}
           />
         </View>
-
-        {Boolean(latitude && longitude) && (
-          <View style={styles.coordPreviewBox}>
-            <Text variant="caption" tone="violet">
-              Titik Terpilih: {latitude}, {longitude}
-            </Text>
-          </View>
-        )}
-
         <TextField
           label="Latitude"
           value={latitude}

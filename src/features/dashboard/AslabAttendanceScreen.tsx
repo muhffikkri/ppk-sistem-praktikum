@@ -189,7 +189,7 @@ export function AslabAttendanceScreen({ navigation }: Props) {
     navigation.navigate('AslabAttendanceRoster', { sessionId });
 
   return (
-    <Screen>
+    <Screen refreshing={vm.refreshing} onRefresh={vm.refresh}>
       <View style={styles.feed}>
         <Header
           title="Presensi"

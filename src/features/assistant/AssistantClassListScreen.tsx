@@ -72,13 +72,10 @@ export function AssistantClassListScreen({ navigation }: Props) {
                 key={cls.id}
                 title={`${cls.courseName} · ${cls.groupName}`}
                 meta={`${cls.participantIds.length} peserta · ${sessionCount} sesi`}
-                onPress={
-                  isAslab
-                    ? () =>
-                        navigation.navigate('AssistantClassForm', {
-                          classId: cls.id,
-                        })
-                    : undefined
+                onPress={() =>
+                  navigation.navigate('AssistantClassForm', {
+                    classId: cls.id,
+                  })
                 }
               />
             );

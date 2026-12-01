@@ -4,16 +4,18 @@
  * dan jadwal praktikum berikutnya per laboratorium.
  */
 import { Pressable, StyleSheet, View } from 'react-native';
-import { formatHourMinute } from '../../shared/format/date';
-import { colors, radius, shadow, spacing } from '../../theme/tokens';
-import { Text } from '../../shared/ui/Text';
-import { StatusBadge } from '../../shared/ui/StatusBadge';
-import { IconButton } from '../../shared/ui/IconButton';
+import Animated, { FadeInDown } from 'react-native-reanimated';
+
 import {
   calculateDistanceMeters,
   formatDistance,
 } from '../../domain/geofenceRules';
 import type { GeoCoordinates, LabActivity } from '../../domain/geoTypes';
+import { formatHourMinute, formatSessionDate } from '../../shared/format/date';
+import { IconButton } from '../../shared/ui/IconButton';
+import { StatusBadge } from '../../shared/ui/StatusBadge';
+import { Text } from '../../shared/ui/Text';
+import { colors, radius, shadow, spacing } from '../../theme/tokens';
 
 type Props = {
   activity: LabActivity | null;
@@ -44,7 +46,10 @@ export function LabMarkerDetailSheet({
     distance !== null ? distance <= lab.radiusMeters : null;
 
   return (
-    <View style={styles.sheetContainer}>
+    <Animated.View
+      entering={FadeInDown.duration(220)}
+      style={styles.sheetContainer}
+    >
       {/* Header Lab */}
       <View style={styles.header}>
         <View style={styles.headerTextGroup}>
@@ -101,7 +106,10 @@ export function LabMarkerDetailSheet({
         </Text>
         {currentSession ? (
           <Pressable
-            style={styles.sessionCard}
+            style={({ pressed }) => [
+              styles.sessionCard,
+              pressed && styles.sessionCardPressed,
+            ]}
             onPress={() => onSelectSession?.(currentSession.id)}
             accessibilityRole="button"
             accessibilityLabel={`Detail sesi ${currentSession.courseName}`}
@@ -126,7 +134,7 @@ export function LabMarkerDetailSheet({
           </Pressable>
         ) : (
           <View style={styles.emptySessionBox}>
-            <Text variant="caption" tone="muted">
+            <Text variant="caption" tone="muted" style={styles.emptyText}>
               Tidak ada aktivitas praktikum yang sedang berlangsung di lab ini.
             </Text>
           </View>
@@ -140,7 +148,10 @@ export function LabMarkerDetailSheet({
         </Text>
         {nextSession ? (
           <Pressable
-            style={styles.sessionCard}
+            style={({ pressed }) => [
+              styles.sessionCard,
+              pressed && styles.sessionCardPressed,
+            ]}
             onPress={() => onSelectSession?.(nextSession.id)}
             accessibilityRole="button"
             accessibilityLabel={`Detail sesi ${nextSession.courseName}`}
@@ -154,19 +165,18 @@ export function LabMarkerDetailSheet({
               {nextSession.title ? ` · ${nextSession.title}` : ''}
             </Text>
             <Text variant="caption" tone="muted">
-              Waktu: {formatTime(nextSession.startsAt)} -{' '}
-              {formatTime(nextSession.endsAt)} WIB
+              {`${formatSessionDate(nextSession.startsAt)} · ${formatTime(nextSession.startsAt)} - ${formatTime(nextSession.endsAt)} WIB`}
             </Text>
           </Pressable>
         ) : (
           <View style={styles.emptySessionBox}>
-            <Text variant="caption" tone="muted">
-              Tidak ada jadwal praktikum berikutnya untuk hari ini.
+            <Text variant="caption" tone="muted" style={styles.emptyText}>
+              Belum ada jadwal praktikum berikutnya.
             </Text>
           </View>
         )}
       </View>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -195,6 +205,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
+    flexShrink: 0,
   },
   radiusBadge: {
     paddingVertical: spacing.xs,
@@ -225,6 +236,9 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     gap: spacing.xs,
   },
+  sessionCardPressed: {
+    opacity: 0.78,
+  },
   sessionCardTop: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -236,5 +250,8 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  emptyText: {
+    textAlign: 'center',
   },
 });

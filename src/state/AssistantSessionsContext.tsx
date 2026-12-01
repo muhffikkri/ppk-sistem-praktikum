@@ -194,6 +194,8 @@ const AssistantSessionsContext = createContext<
   AssistantSessionsViewModel | undefined
 >(undefined);
 
+const syncedAssistantScopes = new Set<string>();
+
 export const AssistantSessionsProvider = ({
   children,
   enabled,
@@ -206,6 +208,7 @@ export const AssistantSessionsProvider = ({
   const [retryCounter, setRetryCounter] = useState(0);
   const attendanceUnsubsRef = useRef<Map<string, () => void>>(new Map());
   const studentsCacheRef = useRef<Map<string, UserProfile>>(new Map());
+  const lastUidRef = useRef<string | undefined>(undefined);
   const classesReadyRef = useRef(false);
   const sessionsReadyRef = useRef(false);
 
@@ -217,7 +220,10 @@ export const AssistantSessionsProvider = ({
   // Set up real-time listeners scoped to the signed-in assistant.
   useEffect(() => {
     // Profil praktikan dan state milik akun sebelumnya tidak boleh terbawa ke akun lain.
-    studentsCacheRef.current.clear();
+    if (lastUidRef.current !== user?.uid) {
+      studentsCacheRef.current.clear();
+      lastUidRef.current = user?.uid;
+    }
 
     if (!enabled) {
       dispatch({ type: 'RESET' });
@@ -296,8 +302,12 @@ export const AssistantSessionsProvider = ({
       }
     };
 
-    // Sinkronisasi kelas dalam cakupan mata kuliah Aslab (best-effort).
-    void syncAssistantWithClasses(uid, managedCourseIds);
+    // Sinkronisasi kelas dalam cakupan mata kuliah Aslab (best-effort, sekali per sesi/cakupan).
+    const scopeKey = `${uid}:${managedCourseKey}`;
+    if (!syncedAssistantScopes.has(scopeKey)) {
+      syncedAssistantScopes.add(scopeKey);
+      void syncAssistantWithClasses(uid, managedCourseIds);
+    }
 
     const classesUnsubscribe = subscribeClasses(
       uid,

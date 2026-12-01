@@ -12,8 +12,10 @@ export type AslabScheduleViewModel = {
   summary: AslabScheduleSummary;
   hasScope: boolean;
   loading: boolean;
+  refreshing: boolean;
   error: string | null;
   retry: () => void;
+  refresh: () => void;
 };
 
 /**
@@ -44,7 +46,9 @@ export function useAslabSchedule(
     summary,
     hasScope: dashboard.hasScope,
     loading: dashboard.loading || dashboard.periodLoading,
+    refreshing: dashboard.refreshing,
     error: dashboard.error,
     retry: dashboard.retry,
+    refresh: dashboard.refresh,
   };
 }

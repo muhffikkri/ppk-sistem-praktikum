@@ -85,32 +85,34 @@ export function PeriodFilter({
         onChange={onChangePeriod}
         accessibilityLabel="Filter periode dashboard"
       />
-      <View style={styles.periodRow}>
-        <IconButton
-          icon="chevron-back"
-          variant="outline"
-          accessibilityLabel="Periode sebelumnya"
-          disabled={offset <= -MAX_OFFSET}
-          onPress={() => onChangeOffset(offset - 1)}
-        />
-        <View style={styles.periodText} accessibilityLiveRegion="polite">
-          <Text variant="bodyStrong" numberOfLines={1}>
-            {label.title}
-          </Text>
-          {label.title !== label.detail ? (
-            <Text variant="caption" tone="muted" numberOfLines={1}>
-              {label.detail}
+      {period !== 'all' ? (
+        <View style={styles.periodRow}>
+          <IconButton
+            icon="chevron-back"
+            variant="outline"
+            accessibilityLabel="Periode sebelumnya"
+            disabled={offset <= -MAX_OFFSET}
+            onPress={() => onChangeOffset(offset - 1)}
+          />
+          <View style={styles.periodText} accessibilityLiveRegion="polite">
+            <Text variant="bodyStrong" numberOfLines={1}>
+              {label.title}
             </Text>
-          ) : null}
+            {label.title !== label.detail ? (
+              <Text variant="caption" tone="muted" numberOfLines={1}>
+                {label.detail}
+              </Text>
+            ) : null}
+          </View>
+          <IconButton
+            icon="chevron-forward"
+            variant="outline"
+            accessibilityLabel="Periode berikutnya"
+            disabled={offset >= MAX_OFFSET}
+            onPress={() => onChangeOffset(offset + 1)}
+          />
         </View>
-        <IconButton
-          icon="chevron-forward"
-          variant="outline"
-          accessibilityLabel="Periode berikutnya"
-          disabled={offset >= MAX_OFFSET}
-          onPress={() => onChangeOffset(offset + 1)}
-        />
-      </View>
+      ) : null}
     </View>
   );
 }
@@ -230,7 +232,6 @@ export const LabStatusRow = memo(function LabStatusRow({
         </Text>
       </View>
       <StatusBadge label={status.label} tone={status.tone} />
-      <Ionicons name="chevron-forward" size={16} color={colors.inkSubtle} />
     </Card>
   );
 });

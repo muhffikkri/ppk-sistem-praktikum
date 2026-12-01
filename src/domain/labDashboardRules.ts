@@ -11,7 +11,7 @@ import { sessionsOverlap } from './labSlotRules';
 import { isSessionLive } from './sessionRules';
 import type { PracticalClass, Session } from './types';
 
-export type DashboardPeriod = 'day' | 'week' | 'month';
+export type DashboardPeriod = 'all' | 'day' | 'week' | 'month';
 
 /** Rentang setengah terbuka `[start, end)`. */
 export type PeriodRange = { start: Date; end: Date };
@@ -86,6 +86,13 @@ export function periodRange(
   offset = 0,
   now: Date = new Date(),
 ): PeriodRange {
+  if (period === 'all') {
+    return {
+      start: new Date(2000, 0, 1),
+      end: new Date(2100, 0, 1),
+    };
+  }
+
   const y = now.getFullYear();
   const m = now.getMonth();
   const d = now.getDate();

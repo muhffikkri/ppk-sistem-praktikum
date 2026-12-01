@@ -31,7 +31,7 @@ import {
   type QuickAction,
 } from '../../shared/ui';
 import { colors, radius, shadow, spacing } from '../../theme/tokens';
-import { useAssistantSessionsViewModel, useAuth } from '../../state';
+import { useAuth } from '../../state';
 import { RootTopBar } from '../shell/RootTopBar';
 import { LabStatusRow, PeriodFilter, SessionActivityRow } from './components';
 import { FinanceSection } from './FinanceSection';
@@ -87,12 +87,10 @@ const ATTENTION_META: Record<
 function resolveScopeTitle(
   courseIds: string[],
   dashboardClasses: PracticalClass[],
-  allClasses: PracticalClass[],
 ): string {
   const matchedNames = new Set<string>();
-  const combined = [...dashboardClasses, ...allClasses];
 
-  for (const cls of combined) {
+  for (const cls of dashboardClasses) {
     if (
       cls.courseName &&
       (courseIds.includes(cls.courseCode ?? '') || courseIds.includes(cls.id))
@@ -121,7 +119,6 @@ function resolveScopeTitle(
 /** Beranda Aslab: pemantauan seluruh lab dalam cakupan mata kuliah. */
 export function AslabHome({ navigation }: { navigation: Nav }) {
   const { user } = useAuth();
-  const assistantVm = useAssistantSessionsViewModel();
   const [period, setPeriod] = useState<DashboardPeriod>('week');
   const [offset, setOffset] = useState(0);
   const [showAllHistory, setShowAllHistory] = useState(false);
@@ -131,8 +128,8 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
   const finance = useAslabFinance(labIds, vm.range);
 
   const scopeTitle = useMemo(
-    () => resolveScopeTitle(vm.courseIds, vm.classes, assistantVm.classes),
-    [vm.courseIds, vm.classes, assistantVm.classes],
+    () => resolveScopeTitle(vm.courseIds, vm.classes),
+    [vm.courseIds, vm.classes],
   );
 
   const changePeriod = useCallback((next: DashboardPeriod) => {
@@ -192,13 +189,6 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
         tone: 'violet',
         onPress: () => navigation.navigate('LabMaps'),
       },
-      {
-        key: 'sessions',
-        icon: 'time-outline',
-        label: 'Semua Sesi',
-        tone: 'neutral',
-        onPress: () => navigation.navigate('AssistantAllSessions'),
-      },
     ],
     [navigation, summary.attention.length],
   );
@@ -230,11 +220,6 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
               {user?.email || 'Akun aslab'}
             </Text>
           </View>
-          <Ionicons
-            name="chevron-forward"
-            size={18}
-            color={colors.inkSubtle}
-          />
         </View>
       </CardContent>
     </Card>
@@ -285,7 +270,13 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
   const upcoming = summary.upcoming.slice(0, UPCOMING_LIMIT);
 
   return (
-    <Screen>
+    <Screen
+      refreshing={vm.refreshing || finance.refreshing}
+      onRefresh={() => {
+        vm.refresh();
+        finance.refresh();
+      }}
+    >
       <RootTopBar />
       <View style={styles.feed}>
         {profileCard}
@@ -372,11 +363,6 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
                 >
                   {`${summary.attention.length} hal perlu perhatian · Lengkapi distribusi`}
                 </Text>
-                <Ionicons
-                  name="chevron-forward"
-                  size={14}
-                  color={colors.onInkMuted}
-                />
               </Pressable>
             ) : (
               <View style={styles.heroPill}>
@@ -450,11 +436,6 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
                       {item.label}
                     </Text>
                     <StatusBadge label={String(item.count)} tone={meta.tone} />
-                    <Ionicons
-                      name="chevron-forward"
-                      size={16}
-                      color={colors.inkSubtle}
-                    />
                   </Card>
                 );
               })}
@@ -489,30 +470,9 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
 
         <View style={styles.section}>
           <SectionHeader
-            title="Status laboratorium"
-            actionLabel={summary.labs.length > 0 ? 'Kelola' : undefined}
-            onAction={() => navigation.navigate('AssistantLabList')}
-          />
-          {summary.labs.length > 0 ? (
-            <View style={styles.cardList}>
-              {summary.labs.map((row) => (
-                <LabStatusRow key={row.lab.id} row={row} onPress={openLab} />
-              ))}
-            </View>
-          ) : (
-            <EmptyState
-              icon="business-outline"
-              title="Belum ada laboratorium"
-              description="Tambahkan lab untuk mata kuliah yang kamu kelola."
-            />
-          )}
-        </View>
-
-        <View style={styles.section}>
-          <SectionHeader
             title={`Jadwal berikutnya (${summary.upcoming.length})`}
             actionLabel={summary.upcoming.length > 0 ? 'Lihat semua' : undefined}
-            onAction={() => navigation.navigate('AssistantAllSessions')}
+            onAction={() => openDockTab(navigation, 'Schedule')}
           />
           {upcoming.length > 0 ? (
             <View style={styles.cardList}>
@@ -529,7 +489,28 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
             <EmptyState
               icon="calendar-outline"
               title="Belum ada jadwal berikutnya"
-              description="Belum ada sesi terjadwal dalam lima minggu ke depan."
+              description="Belum ada sesi terjadwal"
+            />
+          )}
+        </View>
+
+        <View style={styles.section}>
+          <SectionHeader
+            title="Status laboratorium"
+            actionLabel={summary.labs.length > 0 ? 'Kelola' : undefined}
+            onAction={() => navigation.navigate('AssistantLabList')}
+          />
+          {summary.labs.length > 0 ? (
+            <View style={styles.cardList}>
+              {summary.labs.map((row) => (
+                <LabStatusRow key={row.lab.id} row={row} onPress={openLab} />
+              ))}
+            </View>
+          ) : (
+            <EmptyState
+              icon="business-outline"
+              title="Belum ada laboratorium"
+              description="Tambahkan lab untuk mata kuliah yang kamu kelola."
             />
           )}
         </View>
@@ -626,7 +607,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    flexWrap: 'wrap',
   },
   profileName: { color: colors.ink, flexShrink: 1 },
 

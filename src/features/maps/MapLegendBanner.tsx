@@ -27,18 +27,21 @@ export function MapLegendBanner({
       {/* Baris Keterangan Marker */}
       <View style={styles.legendRow}>
         <View style={styles.legendItem}>
+          <View style={[styles.legendDot, styles.dotSuccess]} />
           <Text variant="caption" tone="muted">
             Tersedia
           </Text>
         </View>
 
         <View style={styles.legendItem}>
+          <View style={[styles.legendDot, styles.dotViolet]} />
           <Text variant="caption" tone="muted">
             Sedang Berlangsung
           </Text>
         </View>
 
         <View style={styles.legendItem}>
+          <View style={[styles.legendDot, styles.dotBlue]} />
           <Text variant="caption" tone="muted">
             Posisi Anda
           </Text>
@@ -48,9 +51,10 @@ export function MapLegendBanner({
       {/* Baris Filter Chip */}
       <View style={styles.filterRow}>
         <Pressable
-          style={[
+          style={({ pressed }) => [
             styles.chip,
             activeFilter === 'all' ? styles.chipActive : styles.chipInactive,
+            pressed && styles.chipPressed,
           ]}
           onPress={() => onFilterChange('all')}
           accessibilityRole="button"
@@ -69,11 +73,12 @@ export function MapLegendBanner({
         </Pressable>
 
         <Pressable
-          style={[
+          style={({ pressed }) => [
             styles.chip,
             activeFilter === 'occupied'
               ? styles.chipActive
               : styles.chipInactive,
+            pressed && styles.chipPressed,
           ]}
           onPress={() => onFilterChange('occupied')}
           accessibilityRole="button"
@@ -92,11 +97,12 @@ export function MapLegendBanner({
         </Pressable>
 
         <Pressable
-          style={[
+          style={({ pressed }) => [
             styles.chip,
             activeFilter === 'available'
               ? styles.chipActive
               : styles.chipInactive,
+            pressed && styles.chipPressed,
           ]}
           onPress={() => onFilterChange('available')}
           accessibilityRole="button"
@@ -140,6 +146,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.xs,
   },
+  legendDot: {
+    width: 8,
+    height: 8,
+    borderRadius: radius.full,
+  },
+  dotSuccess: { backgroundColor: colors.success },
+  dotViolet: { backgroundColor: colors.violet },
+  dotBlue: { backgroundColor: colors.blue },
   filterRow: {
     flexDirection: 'row',
     gap: spacing.sm,
@@ -153,6 +167,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
+  },
+  chipPressed: {
+    transform: [{ scale: 0.96 }],
+    opacity: 0.85,
   },
   chipActive: {
     backgroundColor: colors.violet,

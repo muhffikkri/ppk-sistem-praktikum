@@ -11,6 +11,7 @@ import {
   FlatList,
   type ListRenderItem,
   Platform,
+  RefreshControl,
   StyleSheet,
   useWindowDimensions,
   View,
@@ -40,6 +41,10 @@ export type ScreenListProps<T> = {
   withDock?: boolean;
   /** Rows revealed per batch. Defaults to 10. */
   pageSize?: number;
+  /** Pull-to-refresh state. */
+  refreshing?: boolean;
+  /** Dipanggil saat pengguna menarik daftar ke bawah untuk memuat ulang data. */
+  onRefresh?: () => void;
 };
 
 /**
@@ -56,6 +61,8 @@ export function ScreenList<T>({
   empty,
   withDock = true,
   pageSize = 10,
+  refreshing = false,
+  onRefresh,
 }: ScreenListProps<T>) {
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -106,6 +113,16 @@ export function ScreenList<T>({
         data={visibleData}
         renderItem={renderItem}
         keyExtractor={keyExtractor}
+        refreshControl={
+          onRefresh ? (
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              colors={[colors.violet]}
+              tintColor={colors.violet}
+            />
+          ) : undefined
+        }
         ListHeaderComponent={
           header || sectionHeader ? (
             <View

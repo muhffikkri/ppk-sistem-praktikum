@@ -228,7 +228,7 @@ export function StudentHome({ navigation }: { navigation: Nav }) {
     navigation.navigate('StudentSessionDetail', { sessionId });
 
   return (
-    <Screen>
+    <Screen refreshing={loading} onRefresh={retry}>
       {topBar}
       <View style={styles.feed}>
         <Card
@@ -259,11 +259,6 @@ export function StudentHome({ navigation }: { navigation: Nav }) {
                     'Akun praktikan'}
                 </Text>
               </View>
-              <Ionicons
-                name="chevron-forward"
-                size={18}
-                color={colors.inkSubtle}
-              />
             </View>
           </CardContent>
         </Card>
@@ -294,14 +289,24 @@ export function StudentHome({ navigation }: { navigation: Nav }) {
                   }
                   tone="lime"
                 />
-                <Text
-                  variant="captionStrong"
-                  tone="onDark"
-                  numberOfLines={1}
-                  style={styles.heroTime}
-                >
-                  {formatTimeRange(hero.startsAt, hero.endsAt)}
-                </Text>
+                <View style={styles.heroDateTime}>
+                  <Text
+                    variant="caption"
+                    tone="onDarkMuted"
+                    numberOfLines={1}
+                    style={styles.heroDate}
+                  >
+                    {formatSessionDate(hero.startsAt)}
+                  </Text>
+                  <Text
+                    variant="captionStrong"
+                    tone="onDark"
+                    numberOfLines={1}
+                    style={styles.heroTime}
+                  >
+                    {formatTimeRange(hero.startsAt, hero.endsAt)}
+                  </Text>
+                </View>
               </View>
 
               <View style={styles.heroTitle}>
@@ -321,9 +326,11 @@ export function StudentHome({ navigation }: { navigation: Nav }) {
                     />
                   ) : null}
                 </View>
-                <Text variant="body" tone="onDarkMuted" numberOfLines={1}>
-                  {`${hero.title ? `${hero.title} · ` : ''}${formatSessionDate(hero.startsAt)}`}
-                </Text>
+                {hero.title ? (
+                  <Text variant="body" tone="onDarkMuted" numberOfLines={2}>
+                    {hero.title}
+                  </Text>
+                ) : null}
               </View>
 
               <View style={styles.heroLabCard}>
@@ -340,11 +347,6 @@ export function StudentHome({ navigation }: { navigation: Nav }) {
                 >
                   {hero.lab ?? 'Lokasi laboratorium belum ditentukan'}
                 </Text>
-                <Ionicons
-                  name="chevron-forward"
-                  size={14}
-                  color={colors.onInkMuted}
-                />
               </View>
 
               <View style={styles.heroAction}>
@@ -354,8 +356,6 @@ export function StudentHome({ navigation }: { navigation: Nav }) {
                     tone="success"
                   />
                 ) : hero.status === 'open' ? (
-                  // The whole hero opens the same detail screen, so this is a
-                  // visual cue only — no nested pressable competing for taps.
                   <View
                     style={styles.heroCta}
                     accessible={false}
@@ -411,7 +411,7 @@ export function StudentHome({ navigation }: { navigation: Nav }) {
             <QuickAction
               icon="cash-outline"
               label="Denda"
-              tone="blue"
+              tone="lime"
               dot={hasUnreadFine}
               onPress={() => navigation.navigate('StudentFineList')}
             />
@@ -513,11 +513,13 @@ const styles = StyleSheet.create({
   heroContent: { padding: spacing.lg, gap: spacing.md },
   heroTopRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
     gap: spacing.sm,
   },
-  heroTime: { flexShrink: 1 },
+  heroDateTime: { alignItems: 'flex-end', flexShrink: 1 },
+  heroDate: { textAlign: 'right' },
+  heroTime: { flexShrink: 1, textAlign: 'right' },
   heroTitle: { gap: spacing.xs },
   heroTitleRow: {
     flexDirection: 'row',

@@ -7,6 +7,7 @@
  */
 import {
   collection,
+  getDocs,
   onSnapshot,
   orderBy,
   query,
@@ -168,6 +169,97 @@ export function subscribeFinesForLabs(
     (chunk) => query(collection(db, 'fines'), where('labId', 'in', chunk)),
     (d) => normalizeFine(d.id, d.data()),
     listener,
+    'Gagal memuat riwayat keuangan.',
+  );
+}
+
+async function fetchInChunks<T>(
+  ids: readonly string[],
+  operation: string,
+  buildQuery: (chunk: string[]) => Query<DocumentData>,
+  toItem: (doc: QueryDocumentSnapshot<DocumentData>) => T,
+  fallbackError: string,
+): Promise<T[]> {
+  const chunks = chunkIds(ids);
+  if (chunks.length === 0) {
+    logServiceEvent({
+      service: 'labDashboardService',
+      operation,
+      scope: '-',
+    });
+    return [];
+  }
+
+  try {
+    const snaps = await Promise.all(
+      chunks.map((chunk) => getDocs(buildQuery(chunk))),
+    );
+    return snaps.flatMap((snap) => snap.docs.map(toItem));
+  } catch (e) {
+    throw new Error(
+      errorMessage(e, fallbackError, {
+        service: 'labDashboardService',
+        operation,
+        scope: summarizeIds(ids),
+      }),
+    );
+  }
+}
+
+export function fetchLabsForCourses(
+  courseIds: readonly string[],
+): Promise<Lab[]> {
+  return fetchInChunks(
+    courseIds,
+    'fetchLabsForCourses',
+    (chunk) => query(collection(db, 'labs'), where('courseId', 'in', chunk)),
+    (d) => normalizeLab(d.id, d.data()),
+    'Gagal memuat laboratorium.',
+  );
+}
+
+export function fetchClassesForCourses(
+  courseIds: readonly string[],
+): Promise<PracticalClass[]> {
+  return fetchInChunks(
+    courseIds,
+    'fetchClassesForCourses',
+    (chunk) =>
+      query(collection(db, 'classes'), where('courseCode', 'in', chunk)),
+    toClass,
+    'Gagal memuat kelas.',
+  );
+}
+
+/** Sesi mata kuliah terkelola yang dimulai dalam `[fromIso, toIso)` (sekali baca). */
+export function fetchSessionsForCourses(
+  courseIds: readonly string[],
+  fromIso: string,
+  toIso: string,
+): Promise<Session[]> {
+  return fetchInChunks(
+    courseIds,
+    'fetchSessionsForCourses',
+    (chunk) =>
+      query(
+        collection(db, 'sessions'),
+        where('courseCode', 'in', chunk),
+        where('startsAt', '>=', fromIso),
+        where('startsAt', '<', toIso),
+        orderBy('startsAt', 'asc'),
+      ),
+    toSession,
+    'Gagal memuat sesi praktikum.',
+  );
+}
+
+/** Tagihan denda pada lab yang dikelola Aslab (sekali baca, SRS-4.14). */
+export function fetchFinesForLabs(labIds: readonly string[]): Promise<Fine[]> {
+  return fetchInChunks(
+    labIds,
+    'fetchFinesForLabs',
+    (chunk) => query(collection(db, 'fines'), where('labId', 'in', chunk)),
+    (d) => normalizeFine(d.id, d.data()),
     'Gagal memuat riwayat keuangan.',
   );
 }

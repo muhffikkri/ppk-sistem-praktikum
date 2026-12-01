@@ -164,18 +164,10 @@ export async function createClass(
   }
 
   try {
-    const assistantUids = new Set<string>([actorUid]);
-    try {
-      const usersSnap = await getDocs(
-        query(
-          collection(db, 'users'),
-          where('role', 'in', ['assistant', 'lab_assistant']),
-        ),
-      );
-      usersSnap.docs.forEach((d) => assistantUids.add(d.id));
-    } catch {
-      // Fallback jika query users terkendala
-    }
+    const assistantUids = new Set<string>([
+      actorUid,
+      ...(input.assistantIds ?? []),
+    ]);
 
     const docRef = await addDoc(classesCol, {
       courseCode: input.courseCode ?? '',
@@ -199,12 +191,19 @@ export async function updateClass(
 ): Promise<AsyncActionResult> {
   try {
     const classDoc = doc(db, 'classes', classId);
-    await updateDoc(classDoc, {
+    const payload: Record<string, unknown> = {
       courseCode: input.courseCode,
       courseName: input.courseName,
       groupName: input.groupName,
       updatedAt: new Date().toISOString(),
-    });
+    };
+    if (input.assistantIds) {
+      const actorUid = auth.currentUser?.uid;
+      payload.assistantIds = Array.from(
+        new Set(actorUid ? [actorUid, ...input.assistantIds] : input.assistantIds),
+      );
+    }
+    await updateDoc(classDoc, payload);
     return { ok: true };
   } catch (e) {
     return toFailure(e, 'updateClass');

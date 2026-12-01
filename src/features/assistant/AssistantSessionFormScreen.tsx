@@ -302,11 +302,7 @@ export function AssistantSessionFormScreen({ route, navigation }: Props) {
         <View style={styles.timeSection}>
           {selectedLab ? (
             <Text variant="caption" tone="muted">
-              {`Ketersediaan di ${selectedLab.name} (${formatWeekdayDayMonth(day)}): ${
-                occupiedHours.size > 0
-                  ? `${occupiedHours.size} blok jam sudah terpakai`
-                  : 'Semua jam tersedia'
-              }`}
+              {`Ketersediaan di ${selectedLab.name} (${formatWeekdayDayMonth(day)}):`}
             </Text>
           ) : (
             <Text variant="caption" tone="muted">

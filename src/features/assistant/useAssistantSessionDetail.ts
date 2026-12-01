@@ -5,11 +5,12 @@ import {
   buildSessionRosterRecap,
   type SessionRecapResult,
 } from '../../domain/sessionRecapRules';
-import { isWithinOpenWindow } from '../../domain/sessionRules';
+import { CHECK_IN_EARLY_MS, isWithinOpenWindow } from '../../domain/sessionRules';
 import type { AttendanceRecord, Session } from '../../domain/types';
 import { useMinuteClock } from '../../shared/time/useMinuteClock';
 import { useAssistantSessionsViewModel } from '../../state';
 import { useAssistantLeaveViewModel } from '../leave/useAssistantLeaveViewModel';
+import { formatSessionDate, formatTimeRange } from '../student/formatters';
 import { formatClock } from './formatters';
 
 export type AssistantFeedback =
@@ -54,10 +55,20 @@ function statusHintFor(session: Session | undefined, nowMs: number): string {
   if (!session) return '';
 
   switch (session.status) {
-    case 'scheduled':
-      return isWithinOpenWindow(session, nowMs)
-        ? 'Sesi siap dibuka agar praktikan dapat melakukan presensi.'
-        : 'Sesi hanya bisa dibuka mulai 15 menit sebelum jadwal sampai waktu selesai.';
+    case 'scheduled': {
+      if (isWithinOpenWindow(session, nowMs)) {
+        return 'Sesi siap dibuka agar praktikan dapat melakukan presensi.';
+      }
+      const startMs = session.startsAtMs ?? Date.parse(session.startsAt);
+      const endMs = session.endsAtMs ?? Date.parse(session.endsAt);
+      if (Number.isFinite(endMs) && nowMs > endMs) {
+        return `Waktu jadwal sesi ini sudah berakhir (${formatSessionDate(session.startsAt)}, ${formatTimeRange(session.startsAt, session.endsAt)}).`;
+      }
+      if (Number.isFinite(startMs) && nowMs < startMs - CHECK_IN_EARLY_MS) {
+        return `Belum masuk jadwal. Sesi dapat dibuka mulai 15 menit sebelum jadwal (${formatSessionDate(session.startsAt)}, ${formatClock(session.startsAt)}).`;
+      }
+      return 'Sesi hanya bisa dibuka mulai 15 menit sebelum jadwal sampai waktu selesai.';
+    }
     case 'open':
       return 'Sesi sedang terbuka. Tutup sesi bila praktikum telah selesai.';
     case 'closed':

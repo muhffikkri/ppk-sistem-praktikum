@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import type { RootStackParamList } from '../../app/navigation';
+import { canManageLabMaster } from '../../domain/asprakScope';
 import type { Session } from '../../domain/types';
 import { colors, radius, spacing } from '../../theme/tokens';
 import {
@@ -20,7 +21,7 @@ import {
   type BadgeTone,
   type SegmentedOption,
 } from '../../shared/ui';
-import { useAssistantSessionsViewModel } from '../../state';
+import { useAssistantSessionsViewModel, useAuth } from '../../state';
 import { useAssistantLeaveViewModel } from '../leave/useAssistantLeaveViewModel';
 import { formatSessionDate, formatTimeRange } from '../student/formatters';
 
@@ -76,6 +77,7 @@ function SessionCard({
   onPress,
 }: SessionCardProps) {
   const isDone = session.status === 'closed' || session.status === 'cancelled';
+  const isScheduled = session.status === 'scheduled';
   const textTone = isDone ? 'muted' : 'ink';
 
   return (
@@ -84,35 +86,77 @@ function SessionCard({
       accessibilityHint="Membuka detail sesi"
       style={[styles.card, isDone && styles.cardDone]}
     >
-      <View style={styles.cardMain}>
-        <View style={styles.cardTitleRow}>
-          <Text
-            variant="bodyStrong"
-            tone={textTone}
-            numberOfLines={1}
-            style={styles.cardTitle}
-          >
-            {session.courseName}
-          </Text>
-          {session.title ? (
-            <View style={styles.moduleChip}>
-              <Text variant="caption" tone="muted" numberOfLines={1}>
-                {session.title}
-              </Text>
-            </View>
-          ) : null}
+      <View style={styles.cardHeaderRow}>
+        <Text
+          variant="bodyStrong"
+          tone={textTone}
+          numberOfLines={2}
+          style={styles.cardTitle}
+        >
+          {session.courseName}
+        </Text>
+        <View style={styles.cardTrailing}>
+          <StatusBadge
+            label={STATUS_LABEL[session.status]}
+            tone={STATUS_TONE[session.status]}
+          />
         </View>
+      </View>
+
+      {session.title ? (
+        <View
+          style={[
+            styles.moduleChip,
+            isScheduled && styles.moduleChipScheduled,
+          ]}
+        >
+          <Text
+            variant={isScheduled ? 'captionStrong' : 'caption'}
+            tone={isScheduled ? 'ink' : 'muted'}
+            numberOfLines={2}
+            style={isScheduled ? styles.scheduledText : undefined}
+          >
+            {session.title}
+          </Text>
+        </View>
+      ) : null}
+
+      <View style={styles.metaGroup}>
         <View style={styles.metaRow}>
           <Ionicons
-            name="time-outline"
+            name="people-outline"
             size={14}
-            color={isDone ? colors.inkSubtle : colors.violet}
+            color={colors.inkSubtle}
           />
           <Text
             variant="caption"
             tone="muted"
             numberOfLines={1}
             style={styles.metaText}
+          >
+            {session.groupName}
+          </Text>
+        </View>
+        <View style={styles.metaRow}>
+          <Ionicons
+            name="time-outline"
+            size={14}
+            color={
+              isScheduled
+                ? colors.limeInk
+                : isDone
+                  ? colors.inkSubtle
+                  : colors.violet
+            }
+          />
+          <Text
+            variant={isScheduled ? 'captionStrong' : 'caption'}
+            tone={isScheduled ? 'ink' : 'muted'}
+            numberOfLines={1}
+            style={[
+              styles.metaText,
+              isScheduled && styles.scheduledText,
+            ]}
           >
             {`${formatSessionDate(session.startsAt)} · ${formatTimeRange(session.startsAt, session.endsAt)}`}
           </Text>
@@ -129,7 +173,7 @@ function SessionCard({
             numberOfLines={1}
             style={styles.metaText}
           >
-            {session.lab ?? session.groupName}
+            {session.lab ?? 'Lokasi laboratorium belum ditentukan'}
           </Text>
         </View>
         <View style={styles.metaRow}>
@@ -149,21 +193,17 @@ function SessionCard({
         </View>
         {!isDone && pendingLeaveCount > 0 ? (
           <Text variant="caption" tone="pink" numberOfLines={1}>
-            {`${pendingLeaveCount} izin menunggu`}
+            {`${pendingLeaveCount} pengajuan izin menunggu`}
           </Text>
         ) : null}
-      </View>
-      <View style={styles.cardTrailing}>
-        <StatusBadge
-          label={STATUS_LABEL[session.status]}
-          tone={STATUS_TONE[session.status]}
-        />
       </View>
     </Card>
   );
 }
 
 export function AssistantScheduleScreen({ navigation }: Props) {
+  const { user } = useAuth();
+  const isAslab = canManageLabMaster(user?.role);
   const { sessions, classes, getAttendanceForSession, loading, error, retry } =
     useAssistantSessionsViewModel();
   const { leaveRequests } = useAssistantLeaveViewModel();
@@ -226,7 +266,11 @@ export function AssistantScheduleScreen({ navigation }: Props) {
       <Header
         title="Jadwal"
         accent="praktikum"
-        description={`${sorted.length} sesi praktikum diampu`}
+        description={
+          sorted.length === 0
+            ? 'Belum ada sesi praktikum diampu'
+            : `${sorted.length} sesi praktikum diampu`
+        }
       />
 
       <View style={styles.actionRow}>
@@ -242,12 +286,16 @@ export function AssistantScheduleScreen({ navigation }: Props) {
         </View>
         <View style={styles.actionButton}>
           <Button
-            label="Kelola kelas"
+            label={isAslab ? 'Kelola kelas' : 'Daftar kelas'}
             variant="soft"
             size="sm"
             icon="people-outline"
             onPress={() => navigation.navigate('AssistantClassList')}
-            accessibilityHint="Mengelola kelas dan peserta praktikum"
+            accessibilityHint={
+              isAslab
+                ? 'Mengelola kelas dan peserta praktikum'
+                : 'Melihat daftar dan isi kelas praktikum'
+            }
           />
         </View>
       </View>
@@ -378,25 +426,33 @@ const styles = StyleSheet.create({
   list: { gap: spacing.sm },
 
   card: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
+    gap: spacing.xs,
     padding: spacing.md,
   },
   cardDone: { opacity: 0.85 },
-  cardMain: { flex: 1, gap: spacing.xs },
-  cardTitleRow: {
+  cardHeaderRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
     gap: spacing.sm,
   },
-  cardTitle: { flexShrink: 1 },
+  cardTitle: { flex: 1 },
   moduleChip: {
+    alignSelf: 'flex-start',
     paddingHorizontal: spacing.xs,
     paddingVertical: 2,
     borderRadius: radius.sm,
     backgroundColor: colors.surface,
   },
+  moduleChipScheduled: {
+    backgroundColor: colors.limeSoft,
+    borderWidth: 1,
+    borderColor: colors.limeBorder,
+  },
+  scheduledText: {
+    color: colors.limeInk,
+  },
+  metaGroup: { gap: spacing.xs, marginTop: spacing.xs },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   metaText: { flexShrink: 1 },
   cardTrailing: { flexShrink: 0 },

@@ -33,6 +33,25 @@ type Props = {
   navigation: { goBack: () => void };
 };
 
+const CSV_FORMAT_GUIDE: Record<
+  ImportEntityType,
+  { placeholder: string; hint: string }
+> = {
+  lab: {
+    placeholder:
+      'Lab 3.1 RPL, Gedung B, -7.05068, 110.43828, 50, true, Lab Rekayasa Perangkat Lunak',
+    hint: 'Format per baris: name, building, latitude, longitude, radiusMeters, isActive, description',
+  },
+  praktikan: {
+    placeholder: '24060124120001, Budi Santoso, IF3121-A, Lab 3.1 RPL',
+    hint: 'Format per baris: nim, name, classCode, labName',
+  },
+  asprak: {
+    placeholder: 'asisten@kampus.ac.id, Siti Rahma, asprak, Lab 3.1 RPL',
+    hint: 'Format per baris: nim/email, name, role, labName',
+  },
+};
+
 export function AslabLabImportScreen({ navigation }: Props) {
   const { user } = useAuth();
   const isAuthorized = canManageLabMaster(user?.role);
@@ -121,12 +140,12 @@ export function AslabLabImportScreen({ navigation }: Props) {
       prev.map((row) =>
         row.rowNumber === rowNumber
           ? {
-              ...row,
-              decision:
-                decision === 'accepted' && row.errors.length > 0
-                  ? 'rejected'
-                  : decision,
-            }
+            ...row,
+            decision:
+              decision === 'accepted' && row.errors.length > 0
+                ? 'rejected'
+                : decision,
+          }
           : row,
       ),
     );
@@ -145,11 +164,11 @@ export function AslabLabImportScreen({ navigation }: Props) {
       prev.map((row) =>
         row.rowNumber === rowNumber
           ? {
-              ...reparsed,
-              id: row.id,
-              rowNumber,
-              decision: reparsed.errors.length === 0 ? 'accepted' : 'rejected',
-            }
+            ...reparsed,
+            id: row.id,
+            rowNumber,
+            decision: reparsed.errors.length === 0 ? 'accepted' : 'rejected',
+          }
           : row,
       ),
     );
@@ -234,7 +253,8 @@ export function AslabLabImportScreen({ navigation }: Props) {
           }}
           multiline
           editable={!submitting}
-          placeholder="Tempel atau ubah baris CSV…"
+          placeholder={CSV_FORMAT_GUIDE[entityType].placeholder}
+          hint={CSV_FORMAT_GUIDE[entityType].hint}
         />
         <Button
           label="Pratinjau data"
@@ -259,8 +279,8 @@ export function AslabLabImportScreen({ navigation }: Props) {
             <Text variant="body">
               Baris {row.rowNumber} ·{' '}
               {row.decision === 'accepted' && row.errors.length === 0
-                ? 'Diterima'
-                : 'Ditolak / Tidak Valid'}
+                ? 'Valid'
+                : 'Tidak Valid'}
             </Text>
             <Text variant="caption" tone="muted">
               {Object.entries(row.fields)

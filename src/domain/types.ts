@@ -180,6 +180,7 @@ export type ClassInput = {
   courseCode: string;
   courseName: string;
   groupName: string;
+  assistantIds?: string[];
 };
 
 export type SessionInput = {

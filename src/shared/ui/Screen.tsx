@@ -1,6 +1,7 @@
 import type { ComponentRef, PropsWithChildren, RefObject } from 'react';
 import {
   KeyboardAvoidingView,
+  RefreshControl,
   ScrollView,
   type StyleProp,
   StyleSheet,
@@ -36,6 +37,10 @@ export type ScreenProps = PropsWithChildren<{
   contentStyle?: StyleProp<ViewStyle>;
   /** Optional ref to programmatically scroll when inputs focus. */
   scrollRef?: RefObject<ScreenScrollView | null>;
+  /** Pull-to-refresh state (hanya berlaku bila `scroll` aktif). */
+  refreshing?: boolean;
+  /** Dipanggil saat pengguna menarik layar ke bawah untuk memuat ulang data. */
+  onRefresh?: () => void;
 }>;
 
 export function Screen({
@@ -44,6 +49,8 @@ export function Screen({
   scroll = true,
   contentStyle,
   scrollRef,
+  refreshing = false,
+  onRefresh,
 }: ScreenProps) {
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -85,6 +92,16 @@ export function Screen({
             ]}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
+            refreshControl={
+              onRefresh ? (
+                <RefreshControl
+                  refreshing={refreshing}
+                  onRefresh={onRefresh}
+                  colors={[colors.violet]}
+                  tintColor={colors.violet}
+                />
+              ) : undefined
+            }
           >
             {content}
           </ScrollView>

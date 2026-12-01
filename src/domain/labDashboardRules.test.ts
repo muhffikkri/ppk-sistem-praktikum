@@ -105,6 +105,15 @@ describe('periodRange', () => {
     assert.deepEqual(range.end, new Date(2027, 0, 1));
   });
 
+  it('semua: mencakup seluruh rentang waktu', () => {
+    const range = periodRange('all', 0, NOW);
+    assert.equal(isWithinRange(NOW.toISOString(), range), true);
+    assert.equal(
+      isWithinRange(new Date(2020, 5, 1).toISOString(), range),
+      true,
+    );
+  });
+
   it('isWithinRange: batas akhir tidak termasuk', () => {
     const range = periodRange('day', 0, NOW);
     assert.equal(isWithinRange(range.start.toISOString(), range), true);

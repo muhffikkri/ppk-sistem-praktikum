@@ -3,10 +3,16 @@
  * Peta laboratorium interaktif menampilkan marker laboratorium, marker posisi pengguna real-time,
  * radius batas presensi, serta detail praktikum aktif & mendatang.
  */
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  withTiming,
+} from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import MapView, { Circle, Marker } from 'react-native-maps';
+import MapView, { Circle, Marker, type MapMarker } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { colors, radius, shadow, spacing } from '../../theme/tokens';
@@ -50,10 +56,27 @@ export function LabMapsScreen({ navigation }: Props) {
     retry,
   } = useLabMapsViewModel();
 
-  const fabColumnStyle = useMemo(
-    () => ({ bottom: selectedLab ? 320 : insets.bottom + spacing.lg }),
-    [insets.bottom, selectedLab],
-  );
+  const reducedMotion = useReducedMotion();
+  const markerRefs = useRef<Record<string, MapMarker | null>>({});
+  const [sheetHeight, setSheetHeight] = useState(0);
+  const targetBottom = selectedLab
+    ? Math.max(320, sheetHeight + spacing.md)
+    : insets.bottom + spacing.lg;
+
+  const closeSelectedLab = () => {
+    if (selectedLab) {
+      markerRefs.current[selectedLab.lab.id]?.hideCallout();
+    }
+    setSelectedLab(null);
+  };
+  const fabColumnStyle = useAnimatedStyle(() => ({
+    bottom: reducedMotion
+      ? targetBottom
+      : withTiming(targetBottom, {
+          duration: 220,
+          easing: Easing.out(Easing.cubic),
+        }),
+  }));
 
   // Pusatkan peta ke lokasi pengguna ketika pertama kali didapatkan, sekali
   // saja: setiap update GPS sebelumnya menarik peta kembali ke pengguna dan
@@ -158,6 +181,11 @@ export function LabMapsScreen({ navigation }: Props) {
           showsMyLocationButton={false}
           showsCompass
           toolbarEnabled={false}
+          onPress={(e) => {
+            if (e.nativeEvent.action !== 'marker-press') {
+              closeSelectedLab();
+            }
+          }}
         >
           {/* Lingkaran Radius Presensi Laboratorium */}
           {filteredActivities.map((act) => (
@@ -183,6 +211,9 @@ export function LabMapsScreen({ navigation }: Props) {
           {filteredActivities.map((act) => (
             <Marker
               key={`marker-${act.lab.id}`}
+              ref={(ref) => {
+                markerRefs.current[act.lab.id] = ref;
+              }}
               coordinate={act.lab.coordinates}
               title={act.lab.name}
               description={
@@ -246,7 +277,7 @@ export function LabMapsScreen({ navigation }: Props) {
       </View>
 
       {/* Floating Action Buttons (Kanan Bawah) */}
-      <View style={[styles.fabColumn, fabColumnStyle]}>
+      <Animated.View style={[styles.fabColumn, fabColumnStyle]}>
         <View style={styles.mapFab}>
           <IconButton
             icon="locate-outline"
@@ -261,17 +292,18 @@ export function LabMapsScreen({ navigation }: Props) {
             onPress={handleCenterCampus}
           />
         </View>
-      </View>
+      </Animated.View>
 
       {/* Detail Bottom Sheet ketika Marker Lab dipilih */}
       {selectedLab ? (
         <View
+          onLayout={(e) => setSheetHeight(e.nativeEvent.layout.height)}
           style={[styles.bottomSheetWrapper, { paddingBottom: insets.bottom }]}
         >
           <LabMarkerDetailSheet
             activity={selectedLab}
             userCoords={userLocation.coordinates}
-            onClose={() => setSelectedLab(null)}
+            onClose={closeSelectedLab}
             onSelectSession={handleSelectSession}
           />
         </View>

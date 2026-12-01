@@ -36,6 +36,7 @@ const FILTER_OPTIONS: SegmentedOption<AslabScheduleFilter>[] = [
   { value: 'all', label: 'Semua' },
   { value: 'today', label: 'Hari ini' },
   { value: 'week', label: 'Minggu ini' },
+  { value: 'month', label: 'Bulan' },
 ];
 
 const STATE: Record<
@@ -60,7 +61,7 @@ export function AslabScheduleScreen({ navigation }: Props) {
     navigation.navigate('AssistantSessionDetail', { sessionId });
 
   return (
-    <Screen>
+    <Screen refreshing={vm.refreshing} onRefresh={vm.refresh}>
       <View style={styles.feed}>
         <Header
           title="Jadwal"

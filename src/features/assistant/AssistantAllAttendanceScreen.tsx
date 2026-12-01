@@ -34,9 +34,9 @@ type Filter = 'all' | 'today' | 'week' | 'month';
 
 const FILTERS: SegmentedOption<Filter>[] = [
   { value: 'all', label: 'Semua' },
-  { value: 'today', label: 'Hari ini' },
-  { value: 'week', label: 'Minggu ini' },
-  { value: 'month', label: 'Bulan ini' },
+  { value: 'today', label: 'Hari' },
+  { value: 'week', label: 'Minggu' },
+  { value: 'month', label: 'Bulan' },
 ];
 
 const matchesFilter = (
@@ -137,7 +137,7 @@ export function AssistantAllAttendanceScreen({ navigation }: Props) {
             <Button
               label="Periksa Izin"
               variant="soft"
-              icon="mail-outline"
+              icon="document-text-outline"
               onPress={() => navigation.navigate('AssistantLeaveReviewList')}
             />
           </Stack>

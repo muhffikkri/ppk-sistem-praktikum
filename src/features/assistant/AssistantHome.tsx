@@ -240,10 +240,10 @@ export function AssistantHome({ navigation }: { navigation: Nav }) {
     showFeedback(
       result.ok
         ? {
-            tone: 'success',
-            title: kind === 'open' ? 'Sesi dibuka' : 'Sesi ditutup',
-            message: active.courseName,
-          }
+          tone: 'success',
+          title: kind === 'open' ? 'Sesi dibuka' : 'Sesi ditutup',
+          message: active.courseName,
+        }
         : { tone: 'danger', title: 'Aksi gagal', message: result.message },
     );
   };
@@ -251,7 +251,13 @@ export function AssistantHome({ navigation }: { navigation: Nav }) {
   const displayName = user?.displayName?.trim() || 'Asisten';
 
   return (
-    <Screen>
+    <Screen
+      refreshing={vm.loading || leave.loading}
+      onRefresh={() => {
+        vm.retry();
+        leave.retry();
+      }}
+    >
       {topBar}
       <View style={styles.feed}>
         <Card
@@ -273,7 +279,7 @@ export function AssistantHome({ navigation }: { navigation: Nav }) {
                     {displayName}
                   </Text>
                   <StatusBadge
-                    label="Asisten Praktikum"
+                    label="Asprak"
                     tone="lavender"
                   />
                 </View>
@@ -281,11 +287,6 @@ export function AssistantHome({ navigation }: { navigation: Nav }) {
                   {user?.email || 'Akun asisten'}
                 </Text>
               </View>
-              <Ionicons
-                name="chevron-forward"
-                size={18}
-                color={colors.inkSubtle}
-              />
             </View>
           </CardContent>
         </Card>
@@ -320,14 +321,24 @@ export function AssistantHome({ navigation }: { navigation: Nav }) {
                   }
                   tone={active.status === 'open' ? 'violet' : 'lime'}
                 />
-                <Text
-                  variant="captionStrong"
-                  tone="onDark"
-                  numberOfLines={1}
-                  style={styles.heroTime}
-                >
-                  {formatTimeRange(active.startsAt, active.endsAt)}
-                </Text>
+                <View style={styles.heroDateTime}>
+                  <Text
+                    variant="caption"
+                    tone="onDarkMuted"
+                    numberOfLines={1}
+                    style={styles.heroDate}
+                  >
+                    {formatSessionDate(active.startsAt)}
+                  </Text>
+                  <Text
+                    variant="captionStrong"
+                    tone="onDark"
+                    numberOfLines={1}
+                    style={styles.heroTime}
+                  >
+                    {formatTimeRange(active.startsAt, active.endsAt)}
+                  </Text>
+                </View>
               </View>
 
               <View style={styles.heroTitle}>
@@ -347,9 +358,11 @@ export function AssistantHome({ navigation }: { navigation: Nav }) {
                     />
                   ) : null}
                 </View>
-                <Text variant="body" tone="onDarkMuted" numberOfLines={1}>
-                  {`${active.title ? `${active.title} · ` : ''}${formatSessionDate(active.startsAt)}`}
-                </Text>
+                {active.title ? (
+                  <Text variant="body" tone="onDarkMuted" numberOfLines={2}>
+                    {active.title}
+                  </Text>
+                ) : null}
               </View>
 
               <View style={styles.heroLabCard}>
@@ -366,11 +379,6 @@ export function AssistantHome({ navigation }: { navigation: Nav }) {
                 >
                   {active.lab ?? 'Lokasi laboratorium belum ditentukan'}
                 </Text>
-                <Ionicons
-                  name="chevron-forward"
-                  size={14}
-                  color={colors.onInkMuted}
-                />
               </View>
 
               <View style={styles.heroActionRow}>
@@ -439,26 +447,20 @@ export function AssistantHome({ navigation }: { navigation: Nav }) {
                 tone="blue"
                 onPress={() => navigation.navigate('AssistantClassList')}
               />
+            </View>
+            <View style={styles.quickRow}>
               <QuickAction
                 icon="map-outline"
                 label="Peta Lab"
                 tone="violet"
                 onPress={() => navigation.navigate('LabMaps')}
               />
-            </View>
-            <View style={styles.quickRow}>
               <QuickAction
-                icon="clipboard-outline"
+                icon="document-text-outline"
                 label="Periksa Izin"
                 tone="pink"
                 dot={pending.length > 0}
                 onPress={() => navigation.navigate('AssistantLeaveReviewList')}
-              />
-              <QuickAction
-                icon="time-outline"
-                label="Semua Sesi"
-                tone="neutral"
-                onPress={() => navigation.navigate('AssistantAllSessions')}
               />
             </View>
           </View>
@@ -469,7 +471,7 @@ export function AssistantHome({ navigation }: { navigation: Nav }) {
             <SectionHeader
               title="Sesi selanjutnya hari ini"
               actionLabel="Lihat semua"
-              onAction={() => navigation.navigate('AssistantAllSessions')}
+              onAction={() => openDockTab(navigation, 'Schedule')}
             />
             {upcomingPreview.map((session) => (
               <UpcomingSessionCard
@@ -527,11 +529,13 @@ const styles = StyleSheet.create({
   heroContent: { padding: spacing.lg, gap: spacing.md },
   heroTopRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
     gap: spacing.sm,
   },
-  heroTime: { flexShrink: 1 },
+  heroDateTime: { alignItems: 'flex-end', flexShrink: 1 },
+  heroDate: { textAlign: 'right' },
+  heroTime: { flexShrink: 1, textAlign: 'right' },
   heroTitle: { gap: spacing.xs },
   heroTitleRow: {
     flexDirection: 'row',

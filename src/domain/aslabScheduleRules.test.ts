@@ -132,4 +132,23 @@ describe('buildAslabSchedule (#85)', () => {
     );
     assert.equal(summary.groups[1].state, 'empty');
   });
+
+  it('memfilter sesi untuk bulan ini', () => {
+    const summary = buildAslabSchedule({
+      labs: [lab('l1', 'Lab A')],
+      classes: [],
+      sessions: [
+        session('in-month', new Date(2026, 10, 29, 9)),
+        session('next-month', new Date(2026, 11, 5, 9)),
+      ],
+      now: NOW,
+      filter: 'month',
+    });
+
+    assert.equal(summary.sessionCount, 1);
+    assert.deepEqual(
+      summary.groups[0].sessions.map((item) => item.id),
+      ['in-month'],
+    );
+  });
 });

@@ -105,7 +105,18 @@ export function AssistantSessionDetailScreen({ route, navigation }: Props) {
       </StatRow>
 
       <View style={styles.info}>
-        <InfoRow label="Tanggal" value={formatSessionDate(session.startsAt)} />
+        <InfoRow
+          label="Kelas"
+          value={`${session.courseName}\n${session.groupName}`}
+        />
+        <InfoRow
+          label="Judul Sesi"
+          value={`${session.title}`}
+        />
+        <InfoRow
+          label="Tanggal"
+          value={formatSessionDate(session.startsAt)}
+        />
         <InfoRow
           label="Waktu"
           value={formatTimeRange(session.startsAt, session.endsAt)}
