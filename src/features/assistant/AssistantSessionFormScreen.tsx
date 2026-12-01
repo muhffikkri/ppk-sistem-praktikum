@@ -303,7 +303,9 @@ export function AssistantSessionFormScreen({ route, navigation }: Props) {
         {formError ? (
           <Banner
             tone="danger"
-            title={isEditing ? 'Sesi gagal digeser' : 'Sesi pengganti gagal dibuat'}
+            title={
+              isEditing ? 'Sesi gagal digeser' : 'Sesi pengganti gagal dibuat'
+            }
             message={formError}
           />
         ) : null}
