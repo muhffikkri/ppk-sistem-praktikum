@@ -65,8 +65,7 @@ export function AslabScheduleScreen({ navigation }: Props) {
       <View style={styles.feed}>
         <Header
           title="Jadwal"
-          accent="praktikum"
-          description="Sesi per laboratorium dengan konteks asprak dan peserta"
+          description="Sesi per lab, lengkap dengan Asprak dan peserta"
         />
         <SegmentedControl
           options={FILTER_OPTIONS}

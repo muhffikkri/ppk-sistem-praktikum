@@ -193,8 +193,7 @@ export function AslabAttendanceScreen({ navigation }: Props) {
       <View style={styles.feed}>
         <Header
           title="Presensi"
-          accent="Aslab"
-          description="Tren kehadiran dan ringkasan per laboratorium"
+          description="Kehadiran per lab dalam periode terpilih"
         />
         <PeriodFilter
           period={period}

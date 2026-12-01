@@ -101,9 +101,8 @@ export function AssistantAllAttendanceScreen({ navigation }: Props) {
       header={
         <>
           <Header
-            title="Rekap"
-            accent="presensi"
-            description="Riwayat sesi dan kehadiran praktikan"
+            title="Rekap presensi"
+            description="Kehadiran Praktikan per sesi"
             trailing={
               <IconButton
                 icon="calendar-outline"

@@ -10,8 +10,6 @@ export type BackButtonProps = {
   label?: string;
   /** Judul halaman yang ditampilkan di samping tombol back */
   title?: string;
-  /** Aksen miring ungu di samping judul jika ada */
-  accent?: string;
 };
 
 /**
@@ -22,7 +20,6 @@ export function BackButton({
   onPress,
   label = 'Kembali',
   title,
-  accent,
 }: BackButtonProps) {
   if (!title) {
     return (
@@ -51,11 +48,6 @@ export function BackButton({
           numberOfLines={1}
         >
           {title}
-          {accent ? (
-            <Text variant="displayAccent" tone="violet">
-              {` ${accent}`}
-            </Text>
-          ) : null}
         </Text>
       </View>
     </View>

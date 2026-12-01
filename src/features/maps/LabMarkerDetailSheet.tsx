@@ -102,7 +102,7 @@ export function LabMarkerDetailSheet({
       {/* Bagian 1: Praktikum Sedang Berlangsung */}
       <View style={styles.sessionSection}>
         <Text variant="overline" tone="muted">
-          Praktikum Sedang Berlangsung
+          Sedang berlangsung
         </Text>
         {currentSession ? (
           <Pressable
@@ -144,7 +144,7 @@ export function LabMarkerDetailSheet({
       {/* Bagian 2: Praktikum Berikutnya */}
       <View style={styles.sessionSection}>
         <Text variant="overline" tone="muted">
-          Praktikum Berikutnya
+          Berikutnya
         </Text>
         {nextSession ? (
           <Pressable

@@ -2,7 +2,7 @@ import type { ComponentProps } from 'react';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Pressable, type PressableProps, StyleSheet, View } from 'react-native';
 
-import { colors, radius, ripple, shadow, typography } from '../../theme/tokens';
+import { colors, fontFamily, radius, ripple, shadow } from '../../theme/tokens';
 import { Text } from './Text';
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -114,8 +114,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   badgeText: {
-    ...typography.overline,
-    color: colors.onPrimary,
+    fontFamily: fontFamily.sansBold,
+    fontSize: 10,
     lineHeight: 12,
+    color: colors.onPrimary,
   },
 });
