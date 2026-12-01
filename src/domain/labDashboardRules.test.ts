@@ -18,7 +18,6 @@ function lab(id: string, overrides: Partial<Lab> = {}): Lab {
     name: `Lab ${id}`,
     building: 'Gedung B',
     description: null,
-    courseId: 'IF3121',
     location: { latitude: -6.2, longitude: 106.8 },
     radiusMeters: 50,
     isActive: true,
@@ -162,7 +161,7 @@ describe('buildLabDashboard (SRS-4.12, SRS-4.13)', () => {
 
     assert.equal(summary.assistantCount, 3);
     assert.equal(summary.assignedLabCount, 2);
-    assert.equal(attentionCount(summary, 'lab_without_assistant'), 1);
+
   });
 
   it('menandai sesi tanpa lab, belum ditutup, lab kosong, dan jadwal bentrok', () => {
@@ -186,10 +185,40 @@ describe('buildLabDashboard (SRS-4.12, SRS-4.13)', () => {
       now: NOW,
     });
 
-    assert.equal(attentionCount(summary, 'lab_without_participant'), 2);
+
     assert.equal(attentionCount(summary, 'session_without_lab'), 1);
     assert.equal(attentionCount(summary, 'expired_open'), 1);
     assert.equal(attentionCount(summary, 'overlap'), 1);
+  });
+
+  it('menandai kelas tanpa Asprak, tanpa praktikan, dan tanpa lab', () => {
+    const summary = buildLabDashboard({
+      labs: [lab('l1')],
+      classes: [
+        cls('lengkap', ['s1'], {
+          labId: 'l1',
+          createdBy: 'aslab',
+          assistantIds: ['aslab', 'asprak-1'],
+        }),
+        cls('tanpa-asprak', ['s2'], {
+          labId: 'l1',
+          createdBy: 'aslab',
+          assistantIds: ['aslab'],
+        }),
+        cls('kosong', [], {
+          createdBy: 'aslab',
+          assistantIds: ['aslab', 'asprak-2'],
+        }),
+      ],
+      periodSessions: [],
+      currentSessions: [],
+      range,
+      now: NOW,
+    });
+
+    assert.equal(attentionCount(summary, 'class_without_asprak'), 1);
+    assert.equal(attentionCount(summary, 'class_without_participant'), 1);
+    assert.equal(attentionCount(summary, 'class_without_lab'), 1);
   });
 
   it('menentukan status lab: berlangsung, terjadwal, kosong, nonaktif', () => {

@@ -196,68 +196,56 @@ export function AslabAttendanceScreen({ navigation }: Props) {
           accent="Aslab"
           description="Tren kehadiran dan ringkasan per laboratorium"
         />
-        {!vm.hasScope ? (
-          <EmptyState
-            icon="school-outline"
-            title="Belum ada mata kuliah"
-            description="Akunmu belum ditugaskan ke mata kuliah. Hubungi pengelola praktikum agar rekap presensi bisa ditampilkan."
+        <PeriodFilter
+          period={period}
+          offset={offset}
+          range={vm.range}
+          onChangePeriod={changePeriod}
+          onChangeOffset={setOffset}
+        />
+        {vm.loading ? (
+          <SkeletonList
+            variant="card"
+            count={3}
+            label="Memuat rekap presensi…"
+          />
+        ) : vm.error || !vm.data ? (
+          <ErrorState
+            title="Gagal memuat rekap presensi"
+            message={vm.error ?? 'Data rekap tidak tersedia.'}
+            onRetry={vm.retry}
           />
         ) : (
           <>
-            <PeriodFilter
-              period={period}
-              offset={offset}
-              range={vm.range}
-              onChangePeriod={changePeriod}
-              onChangeOffset={setOffset}
+            <SectionHeader
+              title={`Ringkasan (${vm.data.totals.sessions} sesi)`}
             />
-            {vm.loading ? (
-              <SkeletonList
-                variant="card"
-                count={3}
-                label="Memuat rekap presensi…"
-              />
-            ) : vm.error || !vm.data ? (
-              <ErrorState
-                title="Gagal memuat rekap presensi"
-                message={vm.error ?? 'Data rekap tidak tersedia.'}
-                onRetry={vm.retry}
-              />
+            <View style={styles.counts}>
+              {totals.map((item) => (
+                <Count
+                  key={item.label}
+                  value={item.value}
+                  label={item.label}
+                  tone={item.tone}
+                />
+              ))}
+            </View>
+            <AttendanceDistributionChart trend={vm.data.trend} />
+            <SectionHeader title={`Laboratorium (${vm.data.labs.length})`} />
+            {vm.data.labs.length > 0 ? (
+              vm.data.labs.map((lab) => (
+                <LabCard
+                  key={lab.labId}
+                  lab={lab}
+                  onOpenSession={openSession}
+                />
+              ))
             ) : (
-              <>
-                <SectionHeader
-                  title={`Ringkasan (${vm.data.totals.sessions} sesi)`}
-                />
-                <View style={styles.counts}>
-                  {totals.map((item) => (
-                    <Count
-                      key={item.label}
-                      value={item.value}
-                      label={item.label}
-                      tone={item.tone}
-                    />
-                  ))}
-                </View>
-                <AttendanceDistributionChart trend={vm.data.trend} />
-                <SectionHeader
-                  title={`Laboratorium (${vm.data.labs.length})`}
-                />
-                {vm.data.labs.length > 0 ? (
-                  vm.data.labs.map((lab) => (
-                    <LabCard
-                      key={lab.labId}
-                      lab={lab}
-                      onOpenSession={openSession}
-                    />
-                  ))
-                ) : (
-                  <EmptyState
-                    icon="checkmark-done-outline"
-                    title="Belum ada presensi"
-                    description="Rekap muncul setelah sesi pada periode ini memiliki catatan kehadiran."
-                  />
-                )}
-              </>
+              <EmptyState
+                icon="checkmark-done-outline"
+                title="Belum ada presensi"
+                description="Rekap muncul setelah sesi pada periode ini memiliki catatan kehadiran."
+              />
             )}
           </>
         )}

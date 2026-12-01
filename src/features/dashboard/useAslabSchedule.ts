@@ -10,7 +10,6 @@ import { useAslabDashboard } from './useAslabDashboard';
 
 export type AslabScheduleViewModel = {
   summary: AslabScheduleSummary;
-  hasScope: boolean;
   loading: boolean;
   refreshing: boolean;
   error: string | null;
@@ -44,7 +43,6 @@ export function useAslabSchedule(
 
   return {
     summary,
-    hasScope: dashboard.hasScope,
     loading: dashboard.loading || dashboard.periodLoading,
     refreshing: dashboard.refreshing,
     error: dashboard.error,

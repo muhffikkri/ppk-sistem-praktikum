@@ -30,7 +30,7 @@ const formatCoord = (value: number) =>
 export function AssistantLabListScreen({ navigation }: Props) {
   const { user } = useAuth();
   const {
-    labs: allLabs,
+    labs,
     loading,
     error,
     togglingId,
@@ -40,10 +40,6 @@ export function AssistantLabListScreen({ navigation }: Props) {
   const [actionError, setActionError] = useState<string | null>(null);
   const goBack = () => navigation.goBack();
   const isLabManager = canManageLabMaster(user?.role);
-  const managedCourseIds = user?.managedCourseIds ?? [];
-  const labs = allLabs.filter((lab) =>
-    managedCourseIds.includes(lab.courseId ?? ''),
-  );
 
   const handleToggleActive = async (labId: string, nextActive: boolean) => {
     setActionError(null);
@@ -85,13 +81,7 @@ export function AssistantLabListScreen({ navigation }: Props) {
         <Banner tone="danger" title="Gagal" message={actionError} />
       ) : null}
 
-      {managedCourseIds.length === 0 ? (
-        <EmptyState
-          icon="location-outline"
-          title="Belum ada mata kuliah"
-          description="Hubungi pengelola untuk mendapatkan penugasan mata kuliah."
-        />
-      ) : labs.length === 0 ? (
+      {labs.length === 0 ? (
         <EmptyState
           icon="location-outline"
           title="Belum ada laboratorium"
@@ -211,27 +201,19 @@ export function AssistantLabListScreen({ navigation }: Props) {
         </View>
       )}
 
-      {managedCourseIds.length > 0 && (
-        <View style={styles.footerActions}>
-          <Button
-            label="Tambah lab"
-            icon="add"
-            onPress={() => navigation.navigate('AssistantLabForm', {})}
-          />
-          <Button
-            label="Impor CSV"
-            variant="outline"
-            icon="cloud-upload-outline"
-            onPress={() => navigation.navigate('AslabLabImport')}
-          />
-          <Button
-            label="Distribusi praktikan dan Asprak"
-            variant="outline"
-            icon="swap-horizontal-outline"
-            onPress={() => navigation.navigate('AslabLabDistribution')}
-          />
-        </View>
-      )}
+      <View style={styles.footerActions}>
+        <Button
+          label="Tambah lab"
+          icon="add"
+          onPress={() => navigation.navigate('AssistantLabForm', {})}
+        />
+        <Button
+          label="Impor CSV"
+          variant="outline"
+          icon="cloud-upload-outline"
+          onPress={() => navigation.navigate('AslabLabImport')}
+        />
+      </View>
     </Screen>
   );
 }

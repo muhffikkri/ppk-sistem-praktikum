@@ -252,11 +252,6 @@ const AssistantLabFormScreen = lazyScreen<'AssistantLabForm'>(
   'AssistantLabFormScreen',
   'Memuat laboratorium…',
 );
-const AslabLabDistributionScreen = lazyScreen<'AslabLabDistribution'>(
-  () => import('../features/labs/AslabLabDistributionScreen'),
-  'AslabLabDistributionScreen',
-  'Memuat laboratorium…',
-);
 const AslabLabImportScreen = lazyScreen<'AslabLabImport'>(
   () => import('../features/labs/AslabLabImportScreen'),
   'AslabLabImportScreen',
@@ -460,10 +455,6 @@ export function AppNavigator() {
                       <Stack.Screen
                         name="AssistantLabForm"
                         component={AssistantLabFormScreen}
-                      />
-                      <Stack.Screen
-                        name="AslabLabDistribution"
-                        component={AslabLabDistributionScreen}
                       />
                       <Stack.Screen
                         name="AslabLabImport"

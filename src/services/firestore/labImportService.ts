@@ -6,68 +6,59 @@ import {
   summarizeImportExecution,
 } from '../../domain/labImportRules';
 import { callServerAction } from '../sessionServer/serverAction';
-import { changeLabAssignment } from './labDistributionService';
+import { placeStudentInClass } from './assistantService';
 import { logServiceError } from './serviceLog';
 
 const headers: Record<ImportEntityType, string> = {
   lab: 'name,building,latitude,longitude,radiusMeters,isActive,description',
-  praktikan: 'nim,name,classCode,labName',
-  asprak: 'nimOrEmail,name,role,labName',
+  praktikan: 'nimOrEmail,name',
 };
 
 export function getImportTemplateCsv(entityType: ImportEntityType): string {
   return headers[entityType] + '\n';
 }
 
-type ImportTarget = { courseId: string; labId?: string; labName?: string };
+type RowResult = { ok: boolean; message: string };
 
+async function importRow(
+  entityType: ImportEntityType,
+  row: ImportPreviewRow,
+  classId: string | null,
+): Promise<RowResult> {
+  const fields = row.fields;
+  if (entityType === 'lab') {
+    await callServerAction('/importLab', {
+      input: {
+        name: fields.name,
+        building: fields.building,
+        description: fields.description,
+        latitude: parseCoordinate(fields.latitude),
+        longitude: parseCoordinate(fields.longitude),
+        radiusMeters: Number(fields.radiusMeters),
+        isActive: fields.isActive !== 'false',
+      },
+    });
+    return { ok: true, message: 'Data tersimpan.' };
+  }
+
+  if (!classId) return { ok: false, message: 'Pilih kelas tujuan.' };
+  const result = await placeStudentInClass(classId, fields.nimOrEmail);
+  return result.ok
+    ? { ok: true, message: 'Praktikan ditempatkan.' }
+    : { ok: false, message: result.message };
+}
+
+/** Lab diimpor lewat worker; praktikan ditempatkan ke kelas tujuan. */
 export async function executeLabImport(
   entityType: ImportEntityType,
   rows: ImportPreviewRow[],
-  target: ImportTarget,
+  classId: string | null,
 ): Promise<ImportExecutionSummary> {
-  const executed = new Map<number, { ok: boolean; message: string }>();
+  const executed = new Map<number, RowResult>();
   for (const row of rows) {
     if (row.decision !== 'accepted' || row.errors.length > 0) continue;
     try {
-      if (entityType === 'lab') {
-        const fields = row.fields;
-        await callServerAction('/importLab', {
-          courseId: target.courseId,
-          input: {
-            name: fields.name,
-            building: fields.building,
-            description: fields.description,
-            latitude: parseCoordinate(fields.latitude),
-            longitude: parseCoordinate(fields.longitude),
-            radiusMeters: Number(fields.radiusMeters),
-            isActive: fields.isActive !== 'false',
-          },
-        });
-      } else {
-        const namedLab = row.fields.labName?.trim().toLowerCase();
-        if (
-          !target.labId ||
-          (namedLab && namedLab !== target.labName?.trim().toLowerCase())
-        ) {
-          executed.set(row.rowNumber, {
-            ok: false,
-            message: 'Nama lab pada baris berbeda dari lab tujuan.',
-          });
-          continue;
-        }
-        const result = await changeLabAssignment({
-          action: entityType === 'praktikan' ? 'participant' : 'assistant',
-          identifier:
-            entityType === 'praktikan' ? row.fields.nim : row.fields.nimOrEmail,
-          labId: target.labId,
-        });
-        if (!result.ok) {
-          executed.set(row.rowNumber, { ok: false, message: result.message });
-          continue;
-        }
-      }
-      executed.set(row.rowNumber, { ok: true, message: 'Data tersimpan.' });
+      executed.set(row.rowNumber, await importRow(entityType, row, classId));
     } catch (error) {
       logServiceError({
         service: 'labImportService',

@@ -27,17 +27,6 @@ service cloud.firestore {
       return hasRole('student');
     }
 
-    function managedCourses() {
-      return userDoc().data.get('managedCourseIds', []);
-    }
-
-    function isLabManagerForCourse(courseId) {
-      return isAslab()
-        && courseId is string
-        && courseId.size() > 0
-        && courseId in managedCourses();
-    }
-
     function validNim(data) {
       return !('nim' in data) || (data.nim is string && data.nim.matches('^[A-Z0-9]{6,20}$'));
     }
@@ -78,7 +67,7 @@ service cloud.firestore {
         && (
           (request.resource.data.get('labId', null) == resource.data.get('labId', null)
             && (request.resource.data.classId == resource.data.classId
-              || validSessionLabCourse(request.resource.data)))
+              || validSessionLab(request.resource.data)))
           || (request.resource.data.get('labId', null) != resource.data.get('labId', null)
             && validSessionLab(request.resource.data))
         );
@@ -192,18 +181,21 @@ service cloud.firestore {
       // Aslab membaca semua kelas untuk koordinasi lab; Asprak membaca kelas yang ditugaskan.
       allow read: if (isAssistant() && request.auth.uid in resource.data.assistantIds)
         || isAslab()
-        || (isStudent() && request.auth.uid in resource.data.participantIds)
-        || isLabManagerForCourse(resource.data.get('courseCode', null));
+        || (isStudent() && request.auth.uid in resource.data.participantIds);
 
       // assistantIds = Aslab pengelola + maksimal 2 Asprak per kelas;
-      // toleransi kelas 0-30 menit (kelas lama tanpa field dianggap 15).
+      // toleransi kelas 0-30 menit (kelas lama tanpa field dianggap 15);
+      // lab tetap kelas, bila diisi, harus lab yang ada.
       function validClassAssistants(data) {
         return data.assistantIds is list
           && data.assistantIds.size() > 0
           && data.assistantIds.size() <= 3
           && data.get('toleranceMinutes', 15) is int
           && data.get('toleranceMinutes', 15) >= 0
-          && data.get('toleranceMinutes', 15) <= 30;
+          && data.get('toleranceMinutes', 15) <= 30
+          && (!('labId' in data)
+            || (data.labId is string
+              && exists(/databases/$(database)/documents/labs/$(data.labId))));
       }
 
       // Hanya Aslab yang berwenang membuat kelas praktikum baru.
@@ -232,35 +224,17 @@ service cloud.firestore {
           && sessionLabIsActive(data, get(/databases/$(database)/documents/labs/$(labId)).data));
     }
 
+    // Lab hanya data tempat: sesi cukup memakai lab yang ada dan aktif.
     function sessionLabIsActive(data, lab) {
-      return lab.isActive == true
-        && labMatchesClass(data, lab);
-    }
-
-    function validSessionLabCourse(data) {
-      let labId = data.get('labId', null);
-      return labId == null || (labId is string && labId.size() > 0
-        && exists(/databases/$(database)/documents/labs/$(labId))
-        && labMatchesClass(data, get(/databases/$(database)/documents/labs/$(labId)).data));
-    }
-
-    function labMatchesClass(data, lab) {
-      let classId = data.get('classId', '');
-      let courseId = lab.get('courseId', null);
-      let course = classId is string && classId.size() > 0
-        && exists(/databases/$(database)/documents/classes/$(classId))
-        ? get(/databases/$(database)/documents/classes/$(classId)).data.get('courseCode', null)
-        : null;
-      return courseId == null || (course is string && course.size() > 0
-        && (course == courseId || course == lab.get('courseCode', null)));
+      return lab.isActive == true;
     }
 
     // 3. Jadwal & Sesi Praktikum
     match /sessions/{sessionId} {
-      // Aslab membaca sesi mata kuliah yang dikelola untuk dashboard (SRS-4.13).
+      // Aslab membaca semua sesi untuk dashboard (SRS-4.13, proses bisnis asumsi 3).
       allow read: if (isAssistant() && request.auth.uid in resource.data.assistantIds)
         || (isStudent() && request.auth.uid in resource.data.participantIds)
-        || isLabManagerForCourse(resource.data.get('courseCode', null));
+        || isAslab();
 
       allow create: if isAssistant()
         && request.resource.data.createdBy == request.auth.uid
@@ -277,8 +251,10 @@ service cloud.firestore {
         && validSessionLab(request.resource.data)
         && request.auth.uid in request.resource.data.assistantIds;
 
+      // Aslab boleh memperbarui sesi terjadwal kelas mana pun (mis. roster saat
+      // penempatan praktikan), Asprak hanya sesi yang ia pegang.
       allow update: if isAssistant()
-        && request.auth.uid in resource.data.assistantIds
+        && (request.auth.uid in resource.data.assistantIds || isAslab())
         && request.resource.data.createdBy == resource.data.createdBy
         && (
           (resource.data.status == request.resource.data.status
@@ -334,31 +310,24 @@ service cloud.firestore {
     function validLab(data) {
       return data.name is string && data.name.size() > 0
         && data.building is string && data.building.size() > 0
-        && data.courseId is string && data.courseId.size() > 0
         && data.location.latitude is number
         && data.location.latitude >= -90 && data.location.latitude <= 90
         && data.location.longitude is number
         && data.location.longitude >= -180 && data.location.longitude <= 180
         && data.radiusMeters is int
         && data.radiusMeters >= 10 && data.radiusMeters <= 500
-        && data.get('lateToleranceMinutes', 15) is int
-        && data.get('lateToleranceMinutes', 15) >= 0
-        && data.get('lateToleranceMinutes', 15) <= 120
         && data.isActive is bool;
     }
 
     match /labs/{labId} {
       allow read: if isSignedIn();
 
-      allow create: if isLabManagerForCourse(request.resource.data.courseId)
+      // Satu Aslab mengelola semua lab (proses bisnis asumsi 3).
+      allow create: if isAslab()
         && request.resource.data.createdBy == request.auth.uid
-        && request.resource.data.get('courseCode', request.resource.data.courseId) == request.resource.data.courseId
         && validLab(request.resource.data);
 
-      allow update: if isLabManagerForCourse(resource.data.courseId)
-        && request.resource.data.courseId == resource.data.courseId
-        && request.resource.data.get('courseCode', resource.data.courseId)
-          == resource.data.get('courseCode', resource.data.courseId)
+      allow update: if isAslab()
         && request.resource.data.createdBy == resource.data.createdBy
         && validLab(request.resource.data);
 
@@ -454,13 +423,6 @@ service cloud.firestore {
     // Diterbitkan worker (Admin SDK) saat presensi terlambat; klien tidak pernah
     // membuat denda. Pembebasan: Aslab secara manual dengan alasan, atau asisten
     // sesi setelah izin praktikan untuk sesi itu disetujui.
-    function isLabManagerForLab(labId) {
-      return labId is string && labId.size() > 0
-        && exists(/databases/$(database)/documents/labs/$(labId))
-        && isLabManagerForCourse(
-          get(/databases/$(database)/documents/labs/$(labId)).data.get('courseId', null));
-    }
-
     function isFineSessionAssistant(fine) {
       return isAssistant()
         && exists(/databases/$(database)/documents/sessions/$(fine.sessionId))
@@ -485,23 +447,23 @@ service cloud.firestore {
     }
 
     match /fines/{fineId} {
-      // Aslab membaca tagihan lab mata kuliahnya (SRS-4.14); asisten hanya
+      // Aslab membaca semua tagihan (SRS-4.14); asisten hanya
       // tagihan sesi yang ia pegang. Get dokumen yang belum ada boleh untuk
       // asisten agar cek "ada denda?" saat menyetujui izin tidak gagal.
       allow get: if (isAssistant() && resource == null)
         || isFineSessionAssistant(resource.data)
-        || (isAslab() && isLabManagerForLab(resource.data.get('labId', null)))
+        || isAslab()
         || (isStudent() && resource.data.studentId == request.auth.uid);
 
       allow list: if isFineSessionAssistant(resource.data)
-        || (isAslab() && isLabManagerForLab(resource.data.get('labId', null)))
+        || isAslab()
         || (isStudent() && resource.data.studentId == request.auth.uid);
 
       allow create: if false;
 
       allow update: if isWaivePatch()
         && (
-          (isAslab() && isLabManagerForLab(resource.data.get('labId', null)))
+          isAslab()
           || (isFineSessionAssistant(resource.data) && hasApprovedLeave(resource.data))
         );
 

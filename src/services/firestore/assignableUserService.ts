@@ -1,15 +1,7 @@
 import { collection, getDocs, limit, query, where } from 'firebase/firestore';
 
-import type { AsyncActionResult } from '../../domain/types';
 import { db } from '../firebase';
 import { callServerAction } from '../sessionServer/serverAction';
-import { logServiceError } from './serviceLog';
-
-type AssignmentRequest =
-  | { action: 'participant' | 'assistant'; identifier: string; labId: string }
-  | { action: 'move'; identifier: string; labId: string; fromLabId: string };
-
-type AssignmentResult = { uid: string; labId: string };
 
 export type AssignableUser = {
   uid: string;
@@ -23,7 +15,7 @@ const cachedUsersByRole = new Map<'student' | 'assistant', AssignableUser[]>();
 
 /**
  * Memuat daftar praktikan atau Asprak untuk saran pencarian (autocomplete) di
- * layar Distribusi Lab. Mencoba query Firestore langsung untuk Aslab terlebih
+ * form kelas dan impor. Mencoba query Firestore langsung untuk Aslab terlebih
  * dahulu, lalu fallback ke callable server bila rules belum di-deploy.
  * Gagal diam-diam (return []) bila keduanya belum di-deploy karena UI memiliki
  * fallback pencarian lokal & input email/NIM langsung.
@@ -69,30 +61,3 @@ export async function loadAssignableUsers(
   }
 }
 
-export async function changeLabAssignment(
-  request: AssignmentRequest,
-): Promise<AsyncActionResult<AssignmentResult>> {
-  try {
-    const data = await callServerAction<AssignmentResult>(
-      '/changeLabAssignment',
-      request,
-    );
-    return { ok: true, data };
-  } catch (error) {
-    logServiceError({
-      service: 'labDistributionService',
-      operation: `changeLabAssignment:${request.action}`,
-      scope: request.labId,
-      error,
-    });
-    const serverError = (error ?? {}) as { reason?: unknown };
-    return {
-      ok: false,
-      reason:
-        typeof serverError.reason === 'string' && serverError.reason
-          ? serverError.reason
-          : 'assignment_failed',
-      message: error instanceof Error ? error.message : 'Penempatan gagal.',
-    };
-  }
-}

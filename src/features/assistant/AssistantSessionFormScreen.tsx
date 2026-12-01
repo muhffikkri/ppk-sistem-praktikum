@@ -47,8 +47,14 @@ function nextStartHour(now: Date): number {
 }
 
 export function AssistantSessionFormScreen({ route, navigation }: Props) {
-  const { classes, sessions, getSessionById, createSession, updateSession } =
-    useAssistantSessionsViewModel();
+  const {
+    classes,
+    sessions,
+    getSessionById,
+    getClassById,
+    createSession,
+    updateSession,
+  } = useAssistantSessionsViewModel();
   const {
     labs,
     loading: labsLoading,
@@ -69,6 +75,8 @@ export function AssistantSessionFormScreen({ route, navigation }: Props) {
   const [pickedLabId, setPickedLabId] = useState<string | null>(
     existing?.labId ?? null,
   );
+  // Sesi baru memakai lab tetap kelas (proses bisnis asumsi 8) bila belum dipilih.
+  const classLabId = classId ? (getClassById(classId)?.labId ?? null) : null;
   const labId =
     pickedLabId ??
     activeLabs.find(
@@ -76,7 +84,7 @@ export function AssistantSessionFormScreen({ route, navigation }: Props) {
         !!existing?.lab &&
         l.name.trim().toLowerCase() === existing.lab.trim().toLowerCase(),
     )?.id ??
-    null;
+    (isEditing ? null : classLabId);
 
   const selectableLabs = useMemo(() => {
     if (!isEditing || !labId) return activeLabs;

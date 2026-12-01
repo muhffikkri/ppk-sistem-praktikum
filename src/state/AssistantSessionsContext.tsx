@@ -14,7 +14,7 @@ import {
   createClass,
   updateClass,
   deleteClass,
-  addParticipantByEmail,
+  placeStudentInClass,
   removeParticipant,
   createSession,
   updateSession,
@@ -23,7 +23,6 @@ import {
   closeSession,
   subscribeClasses,
   subscribeSessions,
-  syncAssistantWithClasses,
   subscribeAttendanceForSession,
   subscribeAttendanceForSessionChunk,
 } from '../services/firestore/assistantService';
@@ -83,9 +82,9 @@ export type AssistantSessionsViewModel = {
     input: SessionInput,
   ) => Promise<AsyncActionResult>;
   cancelSession: (sessionId: string) => Promise<AsyncActionResult>;
-  addParticipantByEmail: (
+  placeStudentInClass: (
     classId: string,
-    email: string,
+    identifier: string,
   ) => Promise<AsyncActionResult>;
   removeParticipant: (
     classId: string,
@@ -194,8 +193,6 @@ const AssistantSessionsContext = createContext<
   AssistantSessionsViewModel | undefined
 >(undefined);
 
-const syncedAssistantScopes = new Set<string>();
-
 export const AssistantSessionsProvider = ({
   children,
   enabled,
@@ -212,10 +209,8 @@ export const AssistantSessionsProvider = ({
   const classesReadyRef = useRef(false);
   const sessionsReadyRef = useRef(false);
 
-  const managedCourseKey = [...(user?.managedCourseIds ?? [])]
-    .filter(Boolean)
-    .sort()
-    .join('|');
+  // Aslab mengelola semua kelas (proses bisnis asumsi 3); Asprak hanya kelasnya.
+  const seesAllClasses = user?.role === 'lab_assistant';
 
   // Set up real-time listeners scoped to the signed-in assistant.
   useEffect(() => {
@@ -242,10 +237,6 @@ export const AssistantSessionsProvider = ({
     // memicu query attendance dengan sesi milik akun sebelumnya (permission-denied).
     dispatch({ type: 'RESET' });
     dispatch({ type: 'SET_LOADING', loading: true });
-
-    const managedCourseIds = managedCourseKey
-      ? managedCourseKey.split('|')
-      : [];
 
     const loadStudentsDirectory = async (classes: PracticalClass[]) => {
       const ids = new Set<string>();
@@ -302,13 +293,6 @@ export const AssistantSessionsProvider = ({
       }
     };
 
-    // Sinkronisasi kelas dalam cakupan mata kuliah Aslab (best-effort, sekali per sesi/cakupan).
-    const scopeKey = `${uid}:${managedCourseKey}`;
-    if (!syncedAssistantScopes.has(scopeKey)) {
-      syncedAssistantScopes.add(scopeKey);
-      void syncAssistantWithClasses(uid, managedCourseIds);
-    }
-
     const classesUnsubscribe = subscribeClasses(
       uid,
       (classes) => {
@@ -320,7 +304,7 @@ export const AssistantSessionsProvider = ({
         dispatch({ type: 'SET_ERROR', error: msg });
         dispatch({ type: 'SET_LOADING', loading: false });
       },
-      managedCourseIds,
+      seesAllClasses,
     );
 
     const sessionsUnsubscribe = subscribeSessions(
@@ -339,7 +323,7 @@ export const AssistantSessionsProvider = ({
       classesUnsubscribe();
       sessionsUnsubscribe();
     };
-  }, [enabled, user?.uid, managedCourseKey, retryCounter]);
+  }, [enabled, user?.uid, seesAllClasses, retryCounter]);
 
   const sessionIds = user?.uid
     ? state.sessions
@@ -448,9 +432,9 @@ export const AssistantSessionsProvider = ({
           : Promise.resolve(forbidden()),
       cancelSession: (sessionId: string) =>
         enabled ? cancelSession(sessionId) : Promise.resolve(forbidden()),
-      addParticipantByEmail: (classId: string, email: string) =>
+      placeStudentInClass: (classId: string, identifier: string) =>
         enabled
-          ? addParticipantByEmail(classId, email)
+          ? placeStudentInClass(classId, identifier)
           : Promise.resolve(forbidden()),
       removeParticipant: (classId: string, studentUid: string) =>
         enabled

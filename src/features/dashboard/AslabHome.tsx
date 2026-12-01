@@ -45,24 +45,27 @@ const UPCOMING_LIMIT = 4;
 const HISTORY_PREVIEW = 5;
 const SCOPE_PREVIEW = 2;
 
-/** Pola ID otomatis Firestore (20 karakter alfanumerik campuran) agar tidak bocor ke UI. */
-const OPAQUE_ID_RE = /^[A-Za-z0-9]{16,}$/;
-
 const ATTENTION_META: Record<
   LabDashboardAttentionKey,
   { tone: BadgeTone; icon: IconName; tileBg: string; iconColor: string }
 > = {
-  lab_without_assistant: {
+  class_without_asprak: {
     tone: 'lavender',
     icon: 'person-add-outline',
     tileBg: colors.lavenderSubtle,
     iconColor: colors.violet,
   },
-  lab_without_participant: {
+  class_without_participant: {
     tone: 'neutral',
     icon: 'people-outline',
     tileBg: colors.blueSoft,
     iconColor: colors.blue,
+  },
+  class_without_lab: {
+    tone: 'danger',
+    icon: 'business-outline',
+    tileBg: colors.dangerSoft,
+    iconColor: colors.dangerInk,
   },
   session_without_lab: {
     tone: 'danger',
@@ -84,36 +87,22 @@ const ATTENTION_META: Record<
   },
 };
 
-function resolveScopeTitle(
-  courseIds: string[],
-  dashboardClasses: PracticalClass[],
-): string {
-  const matchedNames = new Set<string>();
+/** Nama mata kuliah dari seluruh kelas: Aslab mengelola semuanya. */
+function courseNamesOf(dashboardClasses: PracticalClass[]): string[] {
+  return Array.from(
+    new Set(
+      dashboardClasses
+        .map((cls) => cls.courseName.trim())
+        .filter((name) => name.length > 0),
+    ),
+  );
+}
 
-  for (const cls of dashboardClasses) {
-    if (
-      cls.courseName &&
-      (courseIds.includes(cls.courseCode ?? '') || courseIds.includes(cls.id))
-    ) {
-      matchedNames.add(cls.courseName);
-    }
-  }
-
-  if (matchedNames.size > 0) {
-    const names = Array.from(matchedNames);
-    const preview = names.slice(0, SCOPE_PREVIEW).join(' · ');
-    const rest = names.length - SCOPE_PREVIEW;
-    return rest > 0 ? `${preview} +${rest}` : preview;
-  }
-
-  const readableCodes = courseIds.filter((id) => !OPAQUE_ID_RE.test(id));
-  if (readableCodes.length > 0) {
-    const preview = readableCodes.slice(0, SCOPE_PREVIEW).join(' · ');
-    const rest = readableCodes.length - SCOPE_PREVIEW;
-    return rest > 0 ? `${preview} · +${rest} MK` : preview;
-  }
-
-  return 'Dashboard Laboratorium';
+function resolveScopeTitle(courseNames: string[]): string {
+  if (courseNames.length === 0) return 'Dashboard Laboratorium';
+  const preview = courseNames.slice(0, SCOPE_PREVIEW).join(' · ');
+  const rest = courseNames.length - SCOPE_PREVIEW;
+  return rest > 0 ? `${preview} +${rest}` : preview;
 }
 
 /** Beranda Aslab: pemantauan seluruh lab dalam cakupan mata kuliah. */
@@ -127,10 +116,8 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
   const labIds = useMemo(() => vm.labs.map((lab) => lab.id), [vm.labs]);
   const finance = useAslabFinance(labIds, vm.range);
 
-  const scopeTitle = useMemo(
-    () => resolveScopeTitle(vm.courseIds, vm.classes),
-    [vm.courseIds, vm.classes],
-  );
+  const courseNames = useMemo(() => courseNamesOf(vm.classes), [vm.classes]);
+  const scopeTitle = resolveScopeTitle(courseNames);
 
   const changePeriod = useCallback((next: DashboardPeriod) => {
     setPeriod(next);
@@ -165,15 +152,8 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
         icon: 'school-outline',
         label: 'Kelola Kelas',
         tone: 'blue',
-        onPress: () => navigation.navigate('AssistantClassList'),
-      },
-      {
-        key: 'distribution',
-        icon: 'swap-horizontal-outline',
-        label: 'Distribusi',
-        tone: 'lime',
         dot: summary.attention.length > 0,
-        onPress: () => navigation.navigate('AslabLabDistribution'),
+        onPress: () => navigation.navigate('AssistantClassList'),
       },
       {
         key: 'import',
@@ -224,22 +204,6 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
       </CardContent>
     </Card>
   );
-
-  if (!vm.hasScope) {
-    return (
-      <Screen>
-        <RootTopBar />
-        <View style={styles.feed}>
-          {profileCard}
-          <EmptyState
-            icon="school-outline"
-            title="Belum ada mata kuliah"
-            description="Akunmu belum ditugaskan ke mata kuliah. Hubungi pengelola praktikum agar dashboard lab bisa ditampilkan."
-          />
-        </View>
-      </Screen>
-    );
-  }
 
   if (vm.loading) {
     return (
@@ -307,7 +271,7 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
                 {scopeTitle}
               </Text>
               <Text variant="caption" tone="onDarkMuted" numberOfLines={1}>
-                {`${vm.courseIds.length} mata kuliah dalam cakupan · ${summary.labCount} laboratorium`}
+                {`${courseNames.length} mata kuliah · ${summary.labCount} laboratorium`}
               </Text>
             </View>
 
@@ -343,8 +307,8 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
             {summary.attention.length > 0 ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Lengkapi distribusi lab"
-                onPress={() => navigation.navigate('AslabLabDistribution')}
+                accessibilityLabel="Lengkapi data kelas"
+                onPress={() => navigation.navigate('AssistantClassList')}
                 style={({ pressed }) => [
                   styles.heroPill,
                   pressed && styles.heroPillPressed,
@@ -361,7 +325,7 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
                   numberOfLines={1}
                   style={styles.heroPillText}
                 >
-                  {`${summary.attention.length} hal perlu perhatian · Lengkapi distribusi`}
+                  {`${summary.attention.length} hal perlu perhatian · Lengkapi data kelas`}
                 </Text>
               </Pressable>
             ) : (
@@ -377,7 +341,7 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
                   numberOfLines={1}
                   style={styles.heroPillText}
                 >
-                  Distribusi lab dan jadwal sudah terorganisasi
+                  Kelas, lab, dan jadwal sudah terorganisasi
                 </Text>
               </View>
             )}
@@ -390,30 +354,19 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
           <View style={styles.section}>
             <SectionHeader
               title={`Perlu perhatian (${summary.attention.length})`}
-              actionLabel="Lengkapi distribusi"
-              onAction={() => navigation.navigate('AslabLabDistribution')}
+              actionLabel="Kelola kelas"
+              onAction={() => navigation.navigate('AssistantClassList')}
             />
             <View style={styles.cardList}>
               {summary.attention.map((item) => {
                 const meta = ATTENTION_META[item.key];
-                const initialAction =
-                  item.key === 'lab_without_assistant'
-                    ? 'assistant'
-                    : item.key === 'lab_without_participant'
-                      ? 'participant'
-                      : undefined;
                 return (
                   <Card
                     key={item.key}
                     variant="panel"
-                    onPress={() =>
-                      navigation.navigate(
-                        'AslabLabDistribution',
-                        initialAction ? { initialAction } : undefined,
-                      )
-                    }
+                    onPress={() => navigation.navigate('AssistantClassList')}
                     accessibilityLabel={`${item.label}, ${item.count}`}
-                    accessibilityHint="Membuka layar distribusi laboratorium"
+                    accessibilityHint="Membuka daftar kelas"
                     style={styles.attentionCard}
                   >
                     <View

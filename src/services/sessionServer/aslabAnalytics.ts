@@ -6,13 +6,12 @@ import { callServerAction } from './serverAction';
 
 /** Rekap presensi Aslab dibaca lewat server karena rules menolak akses klien. */
 export function fetchAslabAttendanceAnalytics(
-  courseIds: readonly string[],
   fromIso: string,
   toIso: string,
 ): Promise<AslabAttendanceAnalytics> {
   return callServerAction<AslabAttendanceAnalytics>(
     '/getAslabAttendanceAnalytics',
-    { courseIds: [...courseIds], fromIso, toIso },
+    { fromIso, toIso },
   );
 }
 

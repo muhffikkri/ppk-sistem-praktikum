@@ -13,7 +13,6 @@ import {
   validateLabInput,
 } from '../../domain/geofenceRules';
 import type { Lab, LabInput, LabInputErrors } from '../../domain/geoTypes';
-import { DEFAULT_TOLERANCE_MINUTES } from '../../domain/lateToleranceRules';
 import {
   Banner,
   Button,
@@ -21,11 +20,9 @@ import {
   ErrorState,
   Screen,
   SkeletonList,
-  SelectField,
   SectionHeader,
   SegmentedControl,
   spacing,
-  Text,
   TextField,
   BackButton,
 } from '../../shared/ui';
@@ -63,21 +60,8 @@ export function AssistantLabFormScreen({ route, navigation }: Props) {
 
   const labId = route.params?.labId ?? null;
   const existing = labId ? getLabById(labId) : undefined;
-  const managedCourseIds = user?.managedCourseIds ?? [];
-  const courseForbidden =
-    existing && !managedCourseIds.includes(existing.courseId ?? '');
-
-  if (
-    !canManageLabMaster(user?.role) ||
-    !managedCourseIds.length ||
-    courseForbidden
-  ) {
-    return (
-      <LabAccessDenied
-        onBack={() => navigation.goBack()}
-        message="Hanya Aslab yang ditugaskan pada mata kuliah lab ini yang dapat mengelolanya."
-      />
-    );
+  if (!canManageLabMaster(user?.role)) {
+    return <LabAccessDenied onBack={() => navigation.goBack()} />;
   }
 
   if (labId && !existing) {
@@ -107,7 +91,6 @@ export function AssistantLabFormScreen({ route, navigation }: Props) {
       key={existing?.id ?? 'new'}
       labId={labId}
       existing={existing}
-      managedCourseIds={managedCourseIds}
       saving={saving}
       deleting={deletingId !== null}
       toggling={togglingId !== null}
@@ -122,7 +105,6 @@ export function AssistantLabFormScreen({ route, navigation }: Props) {
 type LabFormProps = {
   labId: string | null;
   existing: Lab | undefined;
-  managedCourseIds: string[];
   saving: boolean;
   deleting: boolean;
   toggling: boolean;
@@ -135,7 +117,6 @@ type LabFormProps = {
 function LabForm({
   labId,
   existing,
-  managedCourseIds,
   saving,
   deleting,
   toggling,
@@ -145,10 +126,6 @@ function LabForm({
   onDone,
 }: LabFormProps) {
   const [name, setName] = useState(existing?.name ?? '');
-  const [courseId, setCourseId] = useState(
-    existing?.courseId ??
-    (managedCourseIds.length === 1 ? managedCourseIds[0] : null),
-  );
   const [building, setBuilding] = useState(existing?.building ?? '');
   const [description, setDescription] = useState(existing?.description ?? '');
   const [latitude, setLatitude] = useState(
@@ -159,9 +136,6 @@ function LabForm({
   );
   const [radius, setRadius] = useState(
     String(existing?.radiusMeters ?? DEFAULT_RADIUS_METERS),
-  );
-  const [tolerance, setTolerance] = useState(
-    String(existing?.lateToleranceMinutes ?? DEFAULT_TOLERANCE_MINUTES),
   );
   const [active, setActive] = useState<ActiveValue>(
     existing?.isActive === false ? 'inactive' : 'active',
@@ -192,12 +166,9 @@ function LabForm({
     name,
     building,
     description,
-    courseId,
-    courseCode: existing?.courseCode,
     latitude: parseCoordinate(latitude),
     longitude: parseCoordinate(longitude),
     radiusMeters: Number(radius.trim()),
-    lateToleranceMinutes: tolerance.trim() ? Number(tolerance) : Number.NaN,
     isActive: active === 'active',
   });
 
@@ -206,9 +177,6 @@ function LabForm({
     setLabInUsePrompt(null);
     const input = buildInput();
     const nextErrors = validateLabInput(input);
-    if (!courseId || !managedCourseIds.includes(courseId)) {
-      nextErrors.courseId = 'Pilih mata kuliah yang ditugaskan kepada Anda.';
-    }
     setErrors(nextErrors);
     if (hasLabInputErrors(nextErrors)) return;
 
@@ -262,20 +230,6 @@ function LabForm({
       />
 
       <View style={styles.form}>
-        {existing ? (
-          <Text variant="label">
-            Mata kuliah {existing.courseCode || courseId}
-          </Text>
-        ) : (
-          <SelectField
-            label="Mata kuliah"
-            options={managedCourseIds.map((id) => ({ value: id, label: id }))}
-            value={courseId}
-            onChange={setCourseId}
-            placeholder="Pilih mata kuliah"
-            error={errors.courseId}
-          />
-        )}
         <TextField
           label="Nama laboratorium"
           value={name}
@@ -345,14 +299,6 @@ function LabForm({
           keyboardType="number-pad"
           hint={`Praktikan harus berada dalam radius ini. ${MIN_RADIUS_METERS}–${MAX_RADIUS_METERS} m.`}
           error={errors.radiusMeters}
-        />
-        <TextField
-          label="Toleransi keterlambatan (menit)"
-          value={tolerance}
-          onChangeText={setTolerance}
-          keyboardType="number-pad"
-          hint="0–120 menit sejak jadwal mulai."
-          error={errors.lateToleranceMinutes}
         />
       </View>
 

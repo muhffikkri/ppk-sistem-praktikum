@@ -24,7 +24,6 @@ import {
 import { Platform } from 'react-native';
 
 import { isAssistantRole } from '../domain/asprakScope';
-import { syncAssistantWithClasses } from '../services/firestore/assistantService';
 import { normalizeNim, NIM_INVALID } from '../domain/nim';
 import type {
   ActionFailureReason,
@@ -503,10 +502,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         await setDoc(doc(db, 'users', currentUser.uid), profile);
         await updateProfile(currentUser, { displayName: profile.displayName });
-
-        if (isAssistantRole(role)) {
-          void syncAssistantWithClasses(currentUser.uid);
-        }
 
         setUser(profile);
         setNeedsRoleSelection(false);
