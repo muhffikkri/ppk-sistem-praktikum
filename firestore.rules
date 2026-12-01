@@ -426,26 +426,9 @@ service cloud.firestore {
         && request.auth.uid in sessionData(request.resource.data.sessionId).participantIds
         && !exists(/databases/$(database)/documents/attendance/$(leaveId));
 
+      // Izin ditolak bersifat final: praktikan tidak bisa mengajukan ulang.
       allow update: if isSignedIn() && (
-        // Pengajuan ulang setelah ditolak oleh praktikan yang bersangkutan.
         (
-          isStudent()
-          && request.auth.uid == resource.data.studentId
-          && resource.data.status == 'rejected'
-          && request.resource.data.status == 'pending'
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'reason', 'aiPrediction', 'status', 'decisionNote', 'reviewedBy',
-            'reviewedAt', 'createdAt', 'studentNim'
-          ])
-          && request.resource.data.reason is string
-          && request.resource.data.reason.size() > 0
-          && request.resource.data.reviewedBy == null
-          && request.resource.data.reviewedAt == null
-          && validStudentNim(request.resource.data)
-          && sessionData(resource.data.sessionId).status in ['scheduled', 'open']
-          && withinLeaveWindow(sessionData(resource.data.sessionId))
-          && !exists(/databases/$(database)/documents/attendance/$(leaveId))
-        ) || (
           // Keputusan asisten; izin tidak boleh disetujui bila presensi ada.
           isAssistant()
           && resource.data.status == 'pending'
@@ -465,7 +448,9 @@ service cloud.firestore {
     }
 
     // 6. Tagihan Denda Keterlambatan (Sprint 4 - SRS-4.11)
-    // Diterbitkan klien saat presensi terlambat, dibebaskan asisten saat izin approved.
+    // Diterbitkan worker (Admin SDK) saat presensi terlambat; klien tidak pernah
+    // membuat denda. Pembebasan: Aslab secara manual dengan alasan, atau asisten
+    // sesi setelah izin praktikan untuk sesi itu disetujui.
     function isLabManagerForLab(labId) {
       return labId is string && labId.size() > 0
         && exists(/databases/$(database)/documents/labs/$(labId))
@@ -473,23 +458,49 @@ service cloud.firestore {
           get(/databases/$(database)/documents/labs/$(labId)).data.get('courseId', null));
     }
 
+    function isFineSessionAssistant(fine) {
+      return isAssistant()
+        && exists(/databases/$(database)/documents/sessions/$(fine.sessionId))
+        && request.auth.uid in sessionData(fine.sessionId).assistantIds;
+    }
+
+    function hasApprovedLeave(fine) {
+      let leavePath = /databases/$(database)/documents/leave_requests/$(fine.sessionId + '_' + fine.studentId);
+      return exists(leavePath) && get(leavePath).data.status == 'approved';
+    }
+
+    // Satu-satunya transisi dari klien: unpaid -> waived, tanpa mengubah
+    // nominal, pemilik, atau data pembayaran.
+    function isWaivePatch() {
+      return resource.data.status == 'unpaid'
+        && request.resource.data.status == 'waived'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'waivedAt', 'waiveReason', 'waivedReason', 'waivedBy', 'updatedAt'
+        ])
+        && request.resource.data.waiveReason is string
+        && request.resource.data.waiveReason.size() > 0;
+    }
+
     match /fines/{fineId} {
-      // Aslab hanya membaca tagihan lab mata kuliahnya (SRS-4.14) atau sesi
-      // yang ia pegang sebagai asisten.
-      allow read: if hasRole('assistant')
-        || (isAslab()
-          && (isLabManagerForLab(resource.data.get('labId', null))
-            || request.auth.uid in sessionData(resource.data.sessionId).assistantIds))
+      // Aslab membaca tagihan lab mata kuliahnya (SRS-4.14); asisten hanya
+      // tagihan sesi yang ia pegang. Get dokumen yang belum ada boleh untuk
+      // asisten agar cek "ada denda?" saat menyetujui izin tidak gagal.
+      allow get: if (isAssistant() && resource == null)
+        || isFineSessionAssistant(resource.data)
+        || (isAslab() && isLabManagerForLab(resource.data.get('labId', null)))
         || (isStudent() && resource.data.studentId == request.auth.uid);
 
-      allow create: if isSignedIn()
-        && (request.auth.uid == request.resource.data.studentId || isAssistant())
-        && request.resource.data.status in ['unpaid', 'waived']
-        && request.resource.data.amount is int
-        && request.resource.data.amount > 0;
+      allow list: if isFineSessionAssistant(resource.data)
+        || (isAslab() && isLabManagerForLab(resource.data.get('labId', null)))
+        || (isStudent() && resource.data.studentId == request.auth.uid);
 
-      allow update: if isAssistant()
-        && request.resource.data.status in ['unpaid', 'waived'];
+      allow create: if false;
+
+      allow update: if isWaivePatch()
+        && (
+          (isAslab() && isLabManagerForLab(resource.data.get('labId', null)))
+          || (isFineSessionAssistant(resource.data) && hasApprovedLeave(resource.data))
+        );
 
       allow delete: if false;
     }

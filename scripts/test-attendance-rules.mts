@@ -619,7 +619,7 @@ await resetLeaveFixtures();
 await adminDb.doc('leave_requests/s1_budi').set(leaveDoc('s1', 'rejected'));
 await signInWithEmailAndPassword(auth, 'budi@rules.test', PASSWORD);
 check(
-  'pengajuan ulang izin yang ditolak',
+  'pengajuan ulang izin yang ditolak ditolak',
   await attempt(() =>
     updateDoc(doc(db, 'leave_requests', 's1_budi'), {
       reason: 'Izin baru',
@@ -632,7 +632,14 @@ check(
       studentNim: '12345678',
     }),
   ),
-  'allowed',
+  'denied',
+);
+check(
+  'menimpa izin yang ditolak dengan pengajuan baru ditolak',
+  await attempt(() =>
+    setDoc(doc(db, 'leave_requests', 's1_budi'), leaveDoc('s1', 'pending')),
+  ),
+  'denied',
 );
 await signOut(auth);
 
@@ -1508,6 +1515,122 @@ check(
   'asisten sesi melepas slotnya sendiri',
   await attempt(() => deleteDoc(slotRef(sessionA.hours[0]))),
   'allowed',
+);
+await signOut(auth);
+
+// --- Denda: hanya worker yang menerbitkan; pembebasan oleh Aslab atau via izin ---
+const unpaidFine = {
+  studentId: 'budi',
+  studentName: 'Budi',
+  sessionId: 's1',
+  attendanceId: 's1_budi',
+  classId: 'c1',
+  labId: 'lab-mk-a',
+  amount: 10000,
+  status: 'unpaid',
+  createdAt: new Date().toISOString(),
+};
+const fineRef = () => doc(db, 'fines', 'fine_s1_budi');
+const waivePatch = (reason: string) => ({
+  status: 'waived',
+  waivedAt: new Date().toISOString(),
+  waiveReason: reason,
+  waivedReason: reason,
+});
+const resetFine = async () => {
+  await adminDb.doc('fines/fine_s1_budi').set(unpaidFine);
+  await resetLeaveFixtures();
+};
+
+await resetFine();
+await signInWithEmailAndPassword(auth, 'budi@rules.test', PASSWORD);
+check(
+  'praktikan membuat tagihan dendanya sendiri ditolak',
+  await attempt(() =>
+    setDoc(doc(db, 'fines', 'fine_s4-future_budi'), {
+      ...unpaidFine,
+      sessionId: 's4-future',
+      amount: 1,
+    }),
+  ),
+  'denied',
+);
+check(
+  'praktikan membebaskan dendanya sendiri ditolak',
+  await attempt(() => updateDoc(fineRef(), waivePatch('Bebas'))),
+  'denied',
+);
+check(
+  'praktikan membaca dendanya sendiri',
+  await attempt(() => getDoc(fineRef())),
+  'allowed',
+);
+await signOut(auth);
+
+await signInWithEmailAndPassword(auth, 'asistenB@rules.test', PASSWORD);
+check(
+  'asprak membaca denda sesi yang bukan miliknya ditolak',
+  await attempt(() => getDoc(fineRef())),
+  'denied',
+);
+check(
+  'asprak membebaskan denda sesi yang bukan miliknya ditolak',
+  await attempt(() => updateDoc(fineRef(), waivePatch('Bebas'))),
+  'denied',
+);
+await signOut(auth);
+
+await signInWithEmailAndPassword(auth, 'asisten@rules.test', PASSWORD);
+check(
+  'asprak membaca denda sesi yang ia pegang',
+  await attempt(() => getDoc(fineRef())),
+  'allowed',
+);
+check(
+  'asprak membebaskan denda tanpa izin disetujui ditolak',
+  await attempt(() => updateDoc(fineRef(), waivePatch('Bebas'))),
+  'denied',
+);
+await adminDb
+  .doc('leave_requests/s1_budi')
+  .set({ ...leaveDoc('s1', 'approved'), reviewedBy: 'asisten' });
+check(
+  'asprak mengubah nominal denda ditolak',
+  await attempt(() =>
+    updateDoc(fineRef(), { ...waivePatch('Izin disetujui'), amount: 0 }),
+  ),
+  'denied',
+);
+check(
+  'asprak membebaskan denda setelah izin disetujui',
+  await attempt(() =>
+    updateDoc(fineRef(), waivePatch('Izin disetujui: Sakit demam')),
+  ),
+  'allowed',
+);
+await signOut(auth);
+
+await resetFine();
+await signInWithEmailAndPassword(auth, 'aslabA@rules.test', PASSWORD);
+check(
+  'aslab membebaskan denda tanpa alasan ditolak',
+  await attempt(() => updateDoc(fineRef(), waivePatch(''))),
+  'denied',
+);
+check(
+  'aslab membebaskan denda dengan alasan',
+  await attempt(() =>
+    updateDoc(fineRef(), {
+      ...waivePatch('Kendala jaringan kampus'),
+      waivedBy: 'aslabA',
+    }),
+  ),
+  'allowed',
+);
+check(
+  'aslab mengembalikan denda yang sudah dibebaskan ditolak',
+  await attempt(() => updateDoc(fineRef(), { status: 'unpaid' })),
+  'denied',
 );
 await signOut(auth);
 
