@@ -191,15 +191,11 @@ export function AssistantSessionFormScreen({ route, navigation }: Props) {
   return (
     <Screen withDock={false}>
       <BackButton
-        title={isEditing ? 'Geser Sesi' : 'Sesi Pengganti'}
+        title={isEditing ? 'Geser sesi' : 'Sesi pengganti'}
         onPress={() => navigation.goBack()}
       />
 
       <View style={styles.form}>
-        <Text variant="caption" tone="muted">
-          Informasi Sesi
-        </Text>
-
         {!editable ? (
           <Banner
             tone="warning"
@@ -208,8 +204,8 @@ export function AssistantSessionFormScreen({ route, navigation }: Props) {
             }
             message={
               isEditing
-                ? 'Hanya sesi terjadwal yang bisa digeser, paling lambat 1 jam sebelum jadwal.'
-                : 'Sesi pengganti hanya untuk pertemuan yang dibatalkan atau terlewat.'
+                ? 'Hanya sesi terjadwal, paling lambat 1 jam sebelum mulai'
+                : 'Hanya untuk pertemuan yang dibatalkan atau terlewat'
             }
           />
         ) : null}
@@ -228,8 +224,8 @@ export function AssistantSessionFormScreen({ route, navigation }: Props) {
               title="Belum ada lab"
               message={
                 canManageLabs
-                  ? 'Tambahkan lab beserta koordinat dan radiusnya agar presensi bisa divalidasi.'
-                  : 'Lab dikelola Aslab. Minta Aslab mata kuliah ini menambahkan lab beserta koordinat dan radiusnya.'
+                  ? 'Tambahkan lab dengan koordinat dan radius agar absen bisa divalidasi'
+                  : 'Lab dikelola Aslab. Minta Aslab menambahkan lab untuk mata kuliah ini'
               }
             />
             {canManageLabs ? (
@@ -275,11 +271,11 @@ export function AssistantSessionFormScreen({ route, navigation }: Props) {
         <View style={styles.timeSection}>
           {selectedLab ? (
             <Text variant="caption" tone="muted">
-              {`Ketersediaan di ${selectedLab.name} (${formatWeekdayDayMonth(day)}):`}
+              {`Jam kosong di ${selectedLab.name}, ${formatWeekdayDayMonth(day)}`}
             </Text>
           ) : (
             <Text variant="caption" tone="muted">
-              Pilih lokasi lab untuk memeriksa ketersediaan jam praktikum.
+              Pilih lab untuk melihat jam yang kosong
             </Text>
           )}
 
@@ -305,7 +301,11 @@ export function AssistantSessionFormScreen({ route, navigation }: Props) {
         </View>
 
         {formError ? (
-          <Banner tone="danger" title="Gagal menyimpan" message={formError} />
+          <Banner
+            tone="danger"
+            title={isEditing ? 'Sesi gagal digeser' : 'Sesi pengganti gagal dibuat'}
+            message={formError}
+          />
         ) : null}
 
         <Button

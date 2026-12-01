@@ -50,11 +50,18 @@ export function AssistantSessionDetailScreen({ route, navigation }: Props) {
   if (!session) {
     return (
       <Screen withDock={false}>
-        <BackButton title="Detail Sesi" onPress={() => navigation.goBack()} />
+        <BackButton title="Detail sesi" onPress={() => navigation.goBack()} />
         <EmptyState
           icon="alert-circle-outline"
           title="Sesi tidak ditemukan"
-          description="Sesi ini tidak tersedia atau sudah dihapus."
+          description="Sesi ini tidak tersedia atau sudah dihapus"
+          action={
+            <Button
+              label="Kembali ke jadwal"
+              variant="outline"
+              onPress={() => navigation.goBack()}
+            />
+          }
         />
       </Screen>
     );
@@ -81,11 +88,11 @@ export function AssistantSessionDetailScreen({ route, navigation }: Props) {
 
   return (
     <Screen withDock={false}>
-      <BackButton title="Detail Sesi" onPress={() => navigation.goBack()} />
+      <BackButton title="Detail sesi" onPress={() => navigation.goBack()} />
 
       {feedback ? (
         <Banner
-          title={feedback.kind === 'success' ? 'Berhasil' : 'Gagal'}
+          title={feedback.kind === 'success' ? 'Berhasil' : 'Aksi sesi gagal'}
           message={feedback.message}
           tone={feedback.kind === 'success' ? 'success' : 'danger'}
           onDismiss={dismissFeedback}
@@ -115,10 +122,7 @@ export function AssistantSessionDetailScreen({ route, navigation }: Props) {
           label="Kelas"
           value={`${session.courseName}\n${session.groupName}`}
         />
-        <InfoRow
-          label="Judul Sesi"
-          value={`${session.title}`}
-        />
+        <InfoRow label="Judul" value={session.title ?? '-'} />
         <InfoRow
           label="Tanggal"
           value={formatSessionDate(session.startsAt)}
@@ -171,10 +175,17 @@ export function AssistantSessionDetailScreen({ route, navigation }: Props) {
             onPress={() => setSheet('close')}
           />
         ) : null}
+        <Button
+          label={`Lihat kehadiran (${recap.summary.presentCount}/${recap.summary.total})`}
+          variant="soft"
+          onPress={() =>
+            navigation.navigate('AssistantAttendanceRoster', { sessionId })
+          }
+        />
         {canEdit ? (
           <Button
             label="Geser sesi"
-            variant="soft"
+            variant="outline"
             onPress={() =>
               navigation.navigate('AssistantSessionForm', { sessionId })
             }
@@ -183,7 +194,7 @@ export function AssistantSessionDetailScreen({ route, navigation }: Props) {
         {canReplace ? (
           <Button
             label="Buat sesi pengganti"
-            variant="soft"
+            variant="outline"
             onPress={() =>
               navigation.navigate('AssistantSessionForm', {
                 replacesSessionId: sessionId,
@@ -199,13 +210,6 @@ export function AssistantSessionDetailScreen({ route, navigation }: Props) {
             onPress={() => setSheet('cancel')}
           />
         ) : null}
-        <Button
-          label={`Lihat rekap kehadiran (${recap.summary.presentCount}/${recap.summary.total})`}
-          variant="soft"
-          onPress={() =>
-            navigation.navigate('AssistantAttendanceRoster', { sessionId })
-          }
-        />
       </View>
 
       <ConfirmSheet
@@ -219,10 +223,10 @@ export function AssistantSessionDetailScreen({ route, navigation }: Props) {
         }
         description={
           sheet === 'open'
-            ? `${session.courseName} · ${session.groupName} · ${formatTimeRange(session.startsAt, session.endsAt)}. Praktikan dapat langsung melakukan presensi.`
+            ? `${session.courseName} · ${session.groupName} · ${formatTimeRange(session.startsAt, session.endsAt)}. Praktikan bisa langsung absen.`
             : sheet === 'cancel'
-              ? 'Sesi tetap terlihat di jadwal praktikan dengan status dibatalkan dan tidak bisa dibuka.'
-              : `Praktikan tidak bisa presensi lagi. Tercatat ${recap.summary.presentCount} dari ${recap.summary.total} peserta.`
+              ? 'Sesi tetap tampil di jadwal Praktikan sebagai dibatalkan dan tidak bisa dibuka.'
+              : `Praktikan tidak bisa absen lagi. Tercatat ${recap.summary.presentCount} dari ${recap.summary.total} peserta.`
         }
         tone={sheet === 'close' || sheet === 'cancel' ? 'danger' : 'default'}
         confirmLabel={
