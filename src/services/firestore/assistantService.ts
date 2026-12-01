@@ -24,6 +24,7 @@ import {
 } from '../../domain/labSlotRules';
 import { queueSlotChanges } from './labSlotService';
 import { cancelSessionRule, closeSessionRule } from '../../domain/sessionRules';
+import { sessionWindowStartIso } from '../../domain/sessionWindow';
 import {
   PracticalClass,
   Session,
@@ -409,6 +410,7 @@ export function subscribeSessions(
   const q = query(
     sessionsCol,
     where('assistantIds', 'array-contains', uid),
+    where('startsAt', '>=', sessionWindowStartIso(Date.now())),
     orderBy('startsAt', 'asc'),
   );
   return onSnapshot(

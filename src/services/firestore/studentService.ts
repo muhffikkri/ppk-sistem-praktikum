@@ -12,6 +12,7 @@ import {
   Session,
   UserProfile,
 } from '../../domain/types';
+import { sessionWindowStartIso } from '../../domain/sessionWindow';
 import { db } from '../firebase';
 import { normalizeAttendanceRecord, normalizePracticalClass } from './normalize';
 import { logServiceError } from './serviceLog';
@@ -62,6 +63,7 @@ export function subscribeStudentSessions(
   const q = query(
     sessionsCol,
     where('participantIds', 'array-contains', uid),
+    where('startsAt', '>=', sessionWindowStartIso(Date.now())),
     orderBy('startsAt', 'asc'),
   );
 
