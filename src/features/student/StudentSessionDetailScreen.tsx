@@ -159,9 +159,11 @@ export function StudentSessionDetailScreen({ route, navigation }: Props) {
           label={
             isAlreadyCheckedIn
               ? 'Sudah Hadir, Tidak Bisa Izin'
-              : leave && leave.status !== 'rejected'
-                ? 'Izin Sudah Diajukan'
-                : 'Ajukan Izin Ketidakhadiran'
+              : leave?.status === 'rejected'
+                ? 'Izin Ditolak'
+                : leave
+                  ? 'Izin Sudah Diajukan'
+                  : 'Ajukan Izin Ketidakhadiran'
           }
           variant="outline"
           disabled={!canLeave}

@@ -7,7 +7,6 @@ import {
   query,
   runTransaction,
   setDoc,
-  updateDoc,
   where,
   type Firestore,
 } from 'firebase/firestore';
@@ -218,19 +217,13 @@ export function createLeaveService(db: Firestore) {
       // ID deterministik: satu izin per praktikan per sesi, diverifikasi rules.
       const ref = doc(leaves, `${sessionId}_${user.uid}`);
       const existing = await getDoc(ref);
-      if (existing.exists()) {
-        const status = existing.data().status;
-        if (status === 'pending' || status === 'approved')
-          throw new LeaveError(
-            'duplicate_leave_request',
-            'Sudah ada izin menunggu atau diterima untuk sesi ini.',
-          );
-        if (status !== 'rejected')
-          throw new LeaveError(
-            'invalid_status',
-            'Pengajuan izin tidak dapat dilanjutkan.',
-          );
-      }
+      if (existing.exists())
+        throw new LeaveError(
+          'duplicate_leave_request',
+          existing.data().status === 'rejected'
+            ? 'Izin untuk sesi ini sudah ditolak dan tidak bisa diajukan ulang.'
+            : 'Sudah ada izin menunggu atau diterima untuk sesi ini.',
+        );
       const aiPrediction = await classifyLeaveReason(reason);
       const request: LeaveRequest = {
         id: ref.id,
@@ -250,21 +243,7 @@ export function createLeaveService(db: Firestore) {
         reviewedAt: null,
         createdAt: new Date().toISOString(),
       };
-      if (existing.exists()) {
-        // Izin ditolak boleh diajukan ulang: update status, bukan dokumen baru.
-        await updateDoc(ref, {
-          reason,
-          aiPrediction,
-          status: 'pending',
-          decisionNote: null,
-          reviewedBy: null,
-          reviewedAt: null,
-          createdAt: request.createdAt,
-          ...(user.nim ? { studentNim: user.nim } : {}),
-        });
-      } else {
-        await setDoc(ref, request);
-      }
+      await setDoc(ref, request);
       return request;
     },
     async review(
