@@ -362,26 +362,34 @@ service cloud.firestore {
           in sessionData(resource.data.sessionId).assistantIds)
         || (isStudent() && resource.data.studentId == request.auth.uid);
 
-      // ID deterministik {sessionId}_{studentId} mencegah duplikat lintas perangkat.
-      allow create: if isStudent()
-        && leaveId == request.resource.data.sessionId + '_' + request.auth.uid
-        && request.resource.data.studentId == request.auth.uid
-        && request.resource.data.status == 'pending'
-        && request.resource.data.reviewedBy == null
-        && request.resource.data.reviewedAt == null
-        && request.resource.data.reason is string
-        && request.resource.data.reason.size() > 0
-        && validStudentNim(request.resource.data)
-        && exists(/databases/$(database)/documents/sessions/$(request.resource.data.sessionId))
-        && sessionData(request.resource.data.sessionId).status in ['scheduled', 'open']
-        && withinLeaveWindow(sessionData(request.resource.data.sessionId))
-        && request.auth.uid in sessionData(request.resource.data.sessionId).participantIds
-        && !exists(/databases/$(database)/documents/attendance/$(leaveId));
+      // Bentuk izin Praktikan baru. ID deterministik {sessionId}_{studentId}
+      // mencegah duplikat lintas perangkat.
+      function validStudentLeave(leaveId) {
+        let data = request.resource.data;
+        return isStudent()
+          && leaveId == data.sessionId + '_' + request.auth.uid
+          && data.studentId == request.auth.uid
+          && data.status == 'pending'
+          && data.reviewedBy == null
+          && data.reviewedAt == null
+          && data.reason is string
+          && data.reason.size() > 0
+          && validStudentNim(data)
+          && exists(/databases/$(database)/documents/sessions/$(data.sessionId))
+          && sessionData(data.sessionId).status in ['scheduled', 'open']
+          && withinLeaveWindow(sessionData(data.sessionId))
+          && request.auth.uid in sessionData(data.sessionId).participantIds
+          && !exists(/databases/$(database)/documents/attendance/$(leaveId));
+      }
 
-      // Izin ditolak bersifat final: praktikan tidak bisa mengajukan ulang.
+      allow create: if validStudentLeave(leaveId);
+
+      // Izin ditolak, kedaluwarsa, atau batal karena absen bersifat final.
+      // Izin manual, batal otomatis, dan kedaluwarsa ditulis worker (Admin SDK).
       allow update: if isSignedIn() && (
         (
-          // Keputusan asisten; izin tidak boleh disetujui bila presensi ada.
+          // Keputusan asisten paling lambat 1×24 jam setelah sesi (asumsi 36);
+          // izin tidak boleh disetujui bila presensi ada.
           isAssistant()
           && resource.data.status == 'pending'
           && request.resource.data.status in ['approved', 'rejected']
@@ -391,8 +399,27 @@ service cloud.firestore {
           && request.resource.data.reason == resource.data.reason
           && request.resource.data.aiPrediction == resource.data.aiPrediction
           && request.auth.uid in sessionData(resource.data.sessionId).assistantIds
+          && sessionData(resource.data.sessionId).endsAtMs is int
+          && request.time.toMillis()
+            <= sessionData(resource.data.sessionId).endsAtMs + 86400000
           && (request.resource.data.status != 'approved'
             || !exists(/databases/$(database)/documents/attendance/$(leaveId)))
+        ) || (
+          // Praktikan membatalkan izinnya sendiri selama masih menunggu.
+          isStudent()
+          && resource.data.studentId == request.auth.uid
+          && resource.data.status == 'pending'
+          && request.resource.data.status == 'cancelled'
+          && request.resource.data.cancelledBy == 'student'
+          && request.resource.data.cancelledAt is string
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'cancelledBy', 'cancelledAt'])
+        ) || (
+          // Ajukan ulang hanya setelah dibatalkan sendiri, dengan syarat yang sama.
+          resource.data.status == 'cancelled'
+          && resource.data.cancelledBy == 'student'
+          && resource.data.studentId == request.auth.uid
+          && validStudentLeave(leaveId)
         )
       );
 
