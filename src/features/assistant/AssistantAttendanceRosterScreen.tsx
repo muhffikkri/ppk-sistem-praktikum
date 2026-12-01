@@ -12,7 +12,9 @@ import {
   Avatar,
   Banner,
   AvatarTone,
+  Button,
   EmptyState,
+  ErrorState,
   Screen,
   ScreenList,
   SkeletonList,
@@ -67,7 +69,7 @@ const STATUS_PRESENTATION: Record<StudentAttendanceStatus, StatusPresentation> =
 
 export function AssistantAttendanceRosterScreen({ route, navigation }: Props) {
   const { sessionId } = route.params;
-  const { error, loading } = useAssistantSessionsViewModel();
+  const { error, loading, retry } = useAssistantSessionsViewModel();
   const { session, recap } = useSessionRosterRecap(sessionId);
 
   const [filter, setFilter] = useState<FilterType>('all');
@@ -100,21 +102,27 @@ export function AssistantAttendanceRosterScreen({ route, navigation }: Props) {
   if (!session) {
     return (
       <Screen withDock={false}>
-        <BackButton
-          title="Rekapitulasi Kehadiran"
-          onPress={() => navigation.goBack()}
-        />
+        <BackButton title="Daftar hadir" onPress={() => navigation.goBack()} />
         {loading && !error ? (
-          <SkeletonList
-            variant="row"
-            count={5}
-            label="Memuat rekap presensi…"
+          <SkeletonList variant="row" count={5} label="Memuat daftar hadir…" />
+        ) : error ? (
+          <ErrorState
+            title="Gagal memuat daftar hadir"
+            message={error}
+            onRetry={retry}
           />
         ) : (
           <EmptyState
             icon="alert-circle-outline"
             title="Sesi tidak ditemukan"
-            description="Rekap tidak dapat ditampilkan karena sesi tidak tersedia."
+            description="Sesi ini tidak tersedia atau sudah dihapus"
+            action={
+              <Button
+                label="Kembali"
+                variant="outline"
+                onPress={() => navigation.goBack()}
+              />
+            }
           />
         )}
       </Screen>
@@ -134,32 +142,38 @@ export function AssistantAttendanceRosterScreen({ route, navigation }: Props) {
         header={
           <>
             <BackButton
-              title="Rekapitulasi Kehadiran"
+              title="Daftar hadir"
               onPress={() => navigation.goBack()}
             />
 
             {error ? (
               <Banner
                 tone="danger"
-                title="Gagal memuat rekap kehadiran"
+                title="Daftar hadir belum diperbarui"
                 message={error}
+                action={
+                  <Button
+                    label="Coba lagi"
+                    size="sm"
+                    variant="outline"
+                    onPress={retry}
+                  />
+                }
               />
             ) : null}
             <AttendanceSummary
               metrics={[
                 {
                   key: 'total',
-                  label: 'Total peserta',
+                  label: 'Peserta',
                   value: total,
-                  badgeTone: 'success',
-                  caption: 'Peserta pada sesi',
+                  caption: 'Terdaftar di sesi ini',
                 },
                 {
                   key: 'rate',
                   label: 'Kehadiran',
                   value: `${rate}%`,
-                  caption: 'Hadir dari seluruh peserta',
-                  captionTone: 'violet',
+                  caption: `${presentCount} dari ${total} hadir`,
                 },
               ]}
             />
@@ -175,7 +189,7 @@ export function AssistantAttendanceRosterScreen({ route, navigation }: Props) {
         sectionHeader={
           <SectionHeader
             title="Daftar kehadiran"
-            sortLabel={`Urutkan: ${newestFirst ? 'Terbaru' : 'Terlama'}`}
+            sortLabel={newestFirst ? 'Terbaru' : 'Terlama'}
             sortDirection={newestFirst ? 'desc' : 'asc'}
             onSort={() => setNewestFirst((value) => !value)}
           />
@@ -183,8 +197,17 @@ export function AssistantAttendanceRosterScreen({ route, navigation }: Props) {
         empty={
           <EmptyState
             icon="people-outline"
-            title="Tidak ada data"
-            description="Tidak ada peserta pada kategori kehadiran ini."
+            title="Tidak ada Praktikan di sini"
+            description="Belum ada yang masuk kategori ini"
+            action={
+              filter !== 'all' ? (
+                <Button
+                  label="Tampilkan semua"
+                  variant="outline"
+                  onPress={() => setFilter('all')}
+                />
+              ) : undefined
+            }
           />
         }
         renderItem={({ item: record }: { item: SessionRosterEntry }) => {
@@ -197,7 +220,7 @@ export function AssistantAttendanceRosterScreen({ route, navigation }: Props) {
             : presentation.avatarTone;
           const badgeLabel = isLate
             ? record.minutesLate
-              ? `Terlambat (${record.minutesLate}m)`
+              ? `Terlambat ${record.minutesLate} mnt`
               : 'Terlambat'
             : record.status === 'present' && record.punctuality === 'ontime'
               ? 'Tepat waktu'
@@ -223,7 +246,7 @@ export function AssistantAttendanceRosterScreen({ route, navigation }: Props) {
             <AttendanceRecordCard
               leading={<Avatar name={record.studentName} tone={avatarTone} />}
               title={record.studentName}
-              meta={meta || 'Tanpa keterangan identitas'}
+              meta={meta || 'NIM belum tercatat'}
               status={{ label: badgeLabel, tone: badgeTone }}
               time={record.checkedInAt ? formatClock(record.checkedInAt) : '–'}
               timeLabel={record.checkedInAt ? 'Hadir' : 'Belum'}
