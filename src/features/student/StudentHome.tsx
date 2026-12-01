@@ -17,14 +17,14 @@ import {
   EmptyState,
   ErrorState,
   ListRow,
-  NotificationDot,
+  QuickActionGrid,
   Screen,
   SectionHeader,
   SkeletonList,
   StatusBadge,
   Text,
   type BadgeTone,
-  type IconName,
+  type QuickAction,
 } from '../../shared/ui';
 import {
   useAuth,
@@ -51,34 +51,6 @@ const STATUS_TONE: Record<string, BadgeTone> = {
 const WEEK_ROWS = 4;
 const DAY_SHORT = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
 
-type QuickTone = 'violet' | 'lime' | 'pink' | 'blue';
-
-const QUICK_TONE: Record<
-  QuickTone,
-  { bg: string; border: string; fg: string }
-> = {
-  pink: {
-    bg: colors.pinkSoft,
-    border: colors.pinkBorder,
-    fg: colors.pinkInk,
-  },
-  blue: {
-    bg: colors.blueSoft,
-    border: colors.blueBorder,
-    fg: colors.blue,
-  },
-  violet: {
-    bg: colors.lavenderSubtle,
-    border: colors.lavender,
-    fg: colors.violet,
-  },
-  lime: {
-    bg: colors.limeSoft,
-    border: colors.limeBorder,
-    fg: colors.limeInk,
-  },
-};
-
 const LEAVE_DOT_TYPES = ['leave_decided'] as const;
 const FINE_DOT_TYPES = [
   'fine_issued',
@@ -101,44 +73,6 @@ function dayParts(iso: string) {
     day: DAY_SHORT[d.getDay()],
     date: String(d.getDate()).padStart(2, '0'),
   };
-}
-
-function QuickAction({
-  icon,
-  label,
-  tone,
-  dot,
-  onPress,
-}: {
-  icon: IconName;
-  label: string;
-  tone: QuickTone;
-  dot?: boolean;
-  onPress: () => void;
-}) {
-  const t = QUICK_TONE[tone];
-  return (
-    <Card
-      onPress={onPress}
-      accessibilityLabel={dot ? `${label}, ada notifikasi belum dibaca` : label}
-      style={[
-        styles.quickAction,
-        { backgroundColor: t.bg, borderColor: t.border },
-      ]}
-    >
-      <View style={styles.quickIconContainer}>
-        <Ionicons name={icon} size={28} color={t.fg} />
-        {dot ? <NotificationDot /> : null}
-      </View>
-      <Text
-        variant="captionStrong"
-        numberOfLines={1}
-        style={[styles.quickLabel, { color: t.fg }]}
-      >
-        {label}
-      </Text>
-    </Card>
-  );
 }
 
 export function StudentHome({ navigation }: { navigation: Nav }) {
@@ -174,7 +108,7 @@ export function StudentHome({ navigation }: { navigation: Nav }) {
         <ErrorState
           title="Gagal memuat jadwal"
           message={error}
-          hint="Periksa koneksi internet lalu coba lagi. Sesi yang tersimpan akan muncul kembali."
+          hint="Periksa koneksi internet lalu coba lagi"
           onRetry={retry}
         />
       </Screen>
@@ -227,12 +161,38 @@ export function StudentHome({ navigation }: { navigation: Nav }) {
   const openDetail = (sessionId: string) =>
     navigation.navigate('StudentSessionDetail', { sessionId });
 
+  const quickActions: QuickAction[] = [
+    {
+      key: 'leave',
+      icon: 'document-text-outline',
+      label: 'Izin',
+      tone: 'pink',
+      dot: hasUnreadLeave,
+      onPress: () => navigation.navigate('StudentLeaveList'),
+    },
+    {
+      key: 'fines',
+      icon: 'cash-outline',
+      label: 'Denda',
+      tone: 'lime',
+      dot: hasUnreadFine,
+      onPress: () => navigation.navigate('StudentFineList'),
+    },
+    {
+      key: 'maps',
+      icon: 'map-outline',
+      label: 'Peta lab',
+      tone: 'violet',
+      onPress: () => navigation.navigate('LabMaps'),
+    },
+  ];
+
   return (
     <Screen refreshing={loading} onRefresh={retry}>
       {topBar}
       <View style={styles.feed}>
         <Card
-          accessibilityLabel="Buka profil praktikan"
+          accessibilityLabel="Buka profil"
           accessibilityHint="Membuka layar profil dan pengaturan akun"
           onPress={() => openDockTab(navigation, 'Profile')}
           style={styles.profileCard}
@@ -256,7 +216,7 @@ export function StudentHome({ navigation }: { navigation: Nav }) {
                 </View>
                 <Text variant="caption" tone="muted" numberOfLines={1}>
                   {[user?.nim, user?.email].filter(Boolean).join(' · ') ||
-                    'Akun praktikan'}
+                    'Akun Praktikan'}
                 </Text>
               </View>
             </View>
@@ -266,7 +226,7 @@ export function StudentHome({ navigation }: { navigation: Nav }) {
         {error ? (
           <Banner
             tone="danger"
-            title="Aksi presensi terkendala"
+            title="Absen gagal"
             message={error}
             onDismiss={() => reportError(null)}
           />
@@ -342,7 +302,7 @@ export function StudentHome({ navigation }: { navigation: Nav }) {
                   numberOfLines={1}
                   style={styles.heroLabText}
                 >
-                  {hero.lab ?? 'Lokasi laboratorium belum ditentukan'}
+                  {hero.lab ?? 'Lab belum ditentukan'}
                 </Text>
               </View>
 
@@ -364,17 +324,12 @@ export function StudentHome({ navigation }: { navigation: Nav }) {
                       color={colors.ink}
                     />
                     <Text variant="bodyStrong" tone="ink">
-                      Presensi sekarang
+                      Absen sekarang
                     </Text>
-                    <Ionicons
-                      name="chevron-forward"
-                      size={16}
-                      color={colors.ink}
-                    />
                   </View>
                 ) : (
                   <Text variant="caption" tone="onDarkMuted">
-                    Dibuka asisten saat sesi dimulai
+                    Dibuka Asprak saat sesi dimulai
                   </Text>
                 )}
               </View>
@@ -384,7 +339,7 @@ export function StudentHome({ navigation }: { navigation: Nav }) {
           <EmptyState
             icon="people-outline"
             title="Kamu belum ditempatkan di kelas"
-            description="Aslab menempatkan Praktikan lewat email, NIM, atau kelas kuliah dan angkatan. Hubungi Aslab bila jadwal belum muncul."
+            description="Hubungi Aslab bila jadwal belum muncul"
             action={
               <Button
                 label="Muat ulang"
@@ -398,7 +353,7 @@ export function StudentHome({ navigation }: { navigation: Nav }) {
           <EmptyState
             icon="calendar-outline"
             title="Belum ada sesi mendatang"
-            description="Sesi muncul setelah asisten menjadwalkannya. Cek jadwal untuk melihat semua sesi yang tersedia."
+            description="Sesi muncul setelah Aslab menjadwalkannya"
             action={
               <Button
                 label="Lihat jadwal"
@@ -410,42 +365,19 @@ export function StudentHome({ navigation }: { navigation: Nav }) {
           />
         )}
 
-        <View style={styles.section}>
-          <View style={styles.quickRow}>
-            <QuickAction
-              icon="document-text-outline"
-              label="Izin"
-              tone="pink"
-              dot={hasUnreadLeave}
-              onPress={() => navigation.navigate('StudentLeaveList')}
-            />
-            <QuickAction
-              icon="cash-outline"
-              label="Denda"
-              tone="lime"
-              dot={hasUnreadFine}
-              onPress={() => navigation.navigate('StudentFineList')}
-            />
-            <QuickAction
-              icon="map-outline"
-              label="Peta Lab"
-              tone="violet"
-              onPress={() => navigation.navigate('LabMaps')}
-            />
-          </View>
-        </View>
+        <QuickActionGrid actions={quickActions} />
 
         {needsAction.length > 0 ? (
           <View style={styles.section}>
-            <SectionHeader title="Jadwal Mendatang" />
+            <SectionHeader title="Belum absen" />
             {needsAction.map((s) => (
               <ListRow
                 key={s.id}
                 title={s.courseName}
                 meta={`${formatTimeRange(s.startsAt, s.endsAt)}${s.lab ? ` · ${s.lab}` : ''}`}
                 onPress={() => openDetail(s.id)}
-                accessibilityHint="Membuka detail sesi untuk presensi"
-                trailing={<StatusBadge label="Presensi" tone="violet" />}
+                accessibilityHint="Membuka detail sesi untuk absen"
+                trailing={<StatusBadge label="Absen" tone="violet" />}
               />
             ))}
           </View>
@@ -454,7 +386,7 @@ export function StudentHome({ navigation }: { navigation: Nav }) {
         {upcoming.length > 0 ? (
           <View style={styles.section}>
             <SectionHeader
-              title="Jadwal Minggu Ini"
+              title="Minggu ini"
               actionLabel="Lihat kalender"
               onAction={() => navigation.navigate('Calendar')}
             />
@@ -577,26 +509,4 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   scheduleText: { flex: 1, gap: spacing.xs },
-
-  quickRow: { flexDirection: 'row', gap: spacing.sm },
-  quickAction: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.xs,
-    minHeight: 90,
-    borderRadius: radius['2xl'],
-    borderWidth: 1,
-    ...shadow.card,
-  },
-  quickIconContainer: {
-    position: 'relative',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  quickLabel: {
-    textAlign: 'center',
-  },
 });
