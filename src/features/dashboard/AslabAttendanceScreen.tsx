@@ -24,8 +24,7 @@ import {
   Text,
   type BadgeTone,
 } from '../../shared/ui';
-import { spacing } from '../../theme/tokens';
-import { RootTopBar } from '../shell/RootTopBar';
+import { colors, radius, spacing } from '../../theme/tokens';
 import { AttendanceDistributionChart } from './AttendanceDistributionChart';
 import { PeriodFilter } from './components';
 import { useAslabAttendanceAnalytics } from './useAslabAttendanceAnalytics';
@@ -48,10 +47,24 @@ const STATUS_TONE: Record<string, BadgeTone> = {
   cancelled: 'danger',
 };
 
-function Count({ value, label }: { value: number; label: string }) {
+type CountTone = 'success' | 'pink' | 'lavender' | 'neutral';
+
+function Count({
+  value,
+  label,
+  tone = 'neutral',
+}: {
+  value: number;
+  label: string;
+  tone?: CountTone;
+}) {
   return (
-    <View style={styles.count}>
-      <Text variant="bodyStrong" numberOfLines={1}>
+    <View style={[styles.count, countBoxStyles[tone]]}>
+      <Text
+        variant="bodyStrong"
+        numberOfLines={1}
+        style={countTextStyles[tone]}
+      >
         {value}
       </Text>
       <Text variant="caption" tone="muted" numberOfLines={1}>
@@ -91,10 +104,10 @@ function LabCard({
           </Text>
         ) : null}
         <View style={styles.counts}>
-          <Count value={lab.ontime} label="Tepat" />
-          <Count value={lab.late} label="Telat" />
-          <Count value={lab.excused} label="Izin" />
-          <Count value={lab.absent} label="Absen" />
+          <Count value={lab.ontime} label="Tepat" tone="success" />
+          <Count value={lab.late} label="Telat" tone="pink" />
+          <Count value={lab.excused} label="Izin" tone="lavender" />
+          <Count value={lab.absent} label="Absen" tone="neutral" />
         </View>
         {lab.sessions.slice(0, SESSION_PREVIEW).map((session) => (
           <SessionRow
@@ -143,10 +156,26 @@ export function AslabAttendanceScreen({ navigation }: Props) {
   const vm = useAslabAttendanceAnalytics(period, offset);
   const totals = useMemo(
     () => [
-      { value: vm.data?.totals.present ?? 0, label: 'Hadir' },
-      { value: vm.data?.totals.late ?? 0, label: 'Terlambat' },
-      { value: vm.data?.totals.excused ?? 0, label: 'Izin' },
-      { value: vm.data?.totals.absent ?? 0, label: 'Absen' },
+      {
+        value: vm.data?.totals.present ?? 0,
+        label: 'Hadir',
+        tone: 'success' as CountTone,
+      },
+      {
+        value: vm.data?.totals.late ?? 0,
+        label: 'Terlambat',
+        tone: 'pink' as CountTone,
+      },
+      {
+        value: vm.data?.totals.excused ?? 0,
+        label: 'Izin',
+        tone: 'lavender' as CountTone,
+      },
+      {
+        value: vm.data?.totals.absent ?? 0,
+        label: 'Absen',
+        tone: 'neutral' as CountTone,
+      },
     ],
     [vm.data],
   );
@@ -161,7 +190,6 @@ export function AslabAttendanceScreen({ navigation }: Props) {
 
   return (
     <Screen>
-      <RootTopBar subtitle="Portal Aslab" />
       <View style={styles.feed}>
         <Header
           title="Presensi"
@@ -206,6 +234,7 @@ export function AslabAttendanceScreen({ navigation }: Props) {
                       key={item.label}
                       value={item.value}
                       label={item.label}
+                      tone={item.tone}
                     />
                   ))}
                 </View>
@@ -237,8 +266,42 @@ export function AslabAttendanceScreen({ navigation }: Props) {
   );
 }
 
+const countBoxStyles = StyleSheet.create({
+  success: {
+    backgroundColor: colors.successSoft,
+    borderColor: colors.successBorder,
+  },
+  pink: {
+    backgroundColor: colors.pinkSoft,
+    borderColor: colors.pinkBorder,
+  },
+  lavender: {
+    backgroundColor: colors.lavenderSubtle,
+    borderColor: colors.lavender,
+  },
+  neutral: {
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+  },
+});
+
+const countTextStyles = StyleSheet.create({
+  success: { color: colors.successInk },
+  pink: { color: colors.pinkInk },
+  lavender: { color: colors.violet },
+  neutral: { color: colors.inkMuted },
+});
+
 const styles = StyleSheet.create({
   feed: { gap: spacing.xl },
-  counts: { flexDirection: 'row', gap: spacing.sm },
-  count: { flex: 1, alignItems: 'center', gap: spacing.xs },
+  counts: { flexDirection: 'row', gap: spacing.xs },
+  count: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 2,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.xs,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+  },
 });

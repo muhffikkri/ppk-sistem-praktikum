@@ -78,7 +78,7 @@ export function StudentFineDetailScreen({ navigation, route }: Props) {
 
   return (
     <Screen>
-      <BackButton onPress={() => navigation.goBack()} />
+      <BackButton title="Detail Tagihan" onPress={() => navigation.goBack()} />
 
       {loading ? (
         <SkeletonList variant="card" count={2} label="Memuat detail tagihan…" />

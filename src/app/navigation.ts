@@ -29,7 +29,9 @@ export type RootStackParamList = {
   AssistantLeaveReviewList: undefined;
   AssistantLabList: undefined;
   AssistantLabForm: { labId?: string };
-  AslabLabDistribution: { labId?: string } | undefined;
+  AslabLabDistribution:
+    | { labId?: string; initialAction?: 'participant' | 'assistant' | 'move' }
+    | undefined;
   AslabLabImport: undefined;
   AslabAttendanceRoster: { sessionId: string };
   StudentFineList: undefined;

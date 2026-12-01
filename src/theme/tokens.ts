@@ -17,12 +17,15 @@ export const colors = {
   inkMuted: '#64748B', // secondary text
   inkSubtle: '#9A95A8', // placeholder / disabled text
   pinkInk: '#8A0F41', // text on pink chips
+  limeInk: '#4D7C0F', // readable lime-green text on light surfaces
   onPrimary: '#FFFFFF', // text/icons on violet & ink blocks
   onInkMuted: 'rgba(255,255,255,0.7)', // secondary text on violet & ink
   onInkSubtle: 'rgba(255,255,255,0.08)', // tint panels on ink (white/5–10)
   onInkRaised: 'rgba(255,255,255,0.18)', // raised tint panel on violet/ink (white/18)
   onLightSubtle: 'rgba(22,21,34,0.1)', // subtle ink tint on light/lime fills
   scrim: 'rgba(22,21,34,0.45)', // sheet / modal backdrop
+  cameraPill: 'rgba(22,21,34,0.72)', // scanner floating controls & badges
+  cameraPillPressed: 'rgba(22,21,34,0.9)', // scanner pressed controls
   surface: '#F8F7FD', // app canvas (HTML reference: brand.surface)
   panel: '#FFFFFF', // cards, inputs, modals
   border: '#E8E5F3',
@@ -44,6 +47,11 @@ export const colors = {
   // Accent / Map user marker & transparent radius circles
   blue: '#2563EB',
   blueSoft: '#EFF6FF',
+  blueBorder: '#DBEAFE',
+  pinkSoft: '#FFF0F5',
+  pinkBorder: '#FFE0EB',
+  limeSoft: '#F7FEE7',
+  limeBorder: '#ECFCCB',
   mapCircleOccupied: 'rgba(91, 59, 232, 0.15)',
   mapCircleOccupiedBorder: 'rgba(91, 59, 232, 0.5)',
   mapCircleAvailable: 'rgba(34, 197, 94, 0.15)',
@@ -216,6 +224,25 @@ export const typography = {
     fontSize: 18,
     lineHeight: 22,
     letterSpacing: -0.3,
+  },
+  brandLogo: {
+    fontFamily: fontFamily.displayBold,
+    fontSize: 32,
+    lineHeight: 38,
+    letterSpacing: -0.8,
+  },
+  brandLogoAccent: {
+    fontFamily: fontFamily.displayItalic,
+    fontSize: 32,
+    lineHeight: 38,
+    letterSpacing: -0.8,
+  },
+  brandSubtitle: {
+    fontFamily: fontFamily.sansBold,
+    fontSize: 11,
+    lineHeight: 15,
+    letterSpacing: 1.0,
+    textTransform: 'uppercase',
   },
   label: {
     fontFamily: fontFamily.sansMedium,

@@ -28,7 +28,6 @@ import {
   sessionStatusLabel,
   sessionStatusTone,
 } from '../assistant/components/AssistantSessionCard';
-import { RootTopBar } from '../shell/RootTopBar';
 import { useAslabSchedule } from './useAslabSchedule';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'DockTabs'>;
@@ -62,11 +61,10 @@ export function AslabScheduleScreen({ navigation }: Props) {
 
   return (
     <Screen>
-      <RootTopBar subtitle="Portal Aslab" />
       <View style={styles.feed}>
         <Header
           title="Jadwal"
-          accent="Aslab"
+          accent="praktikum"
           description="Sesi per laboratorium dengan konteks asprak dan peserta"
         />
         {!vm.hasScope ? (

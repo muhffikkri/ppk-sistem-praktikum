@@ -76,7 +76,7 @@ export function FinanceSection({
       ) : (
         <>
           <StatCard
-            variant="ink"
+            variant="violet"
             value={formatRupiah(summary.receivedAmount)}
             label={`Dana diterima dari ${summary.paidCount} tagihan lunas terverifikasi`}
           />

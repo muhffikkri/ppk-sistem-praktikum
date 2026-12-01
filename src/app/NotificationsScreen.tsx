@@ -50,8 +50,12 @@ export function NotificationsScreen({ navigation }: Props) {
   };
 
   return (
-    <Screen withDock>
-      <BackButton label="Tutup" onPress={() => navigation.goBack()} />
+    <Screen withDock={false}>
+      <BackButton
+        label="Tutup"
+        title="Notifikasi"
+        onPress={() => navigation.goBack()}
+      />
 
       {/* Status izin hanya muncul bila perangkat belum siap menerima push. */}
       {permission.registration !== 'registered' ? (

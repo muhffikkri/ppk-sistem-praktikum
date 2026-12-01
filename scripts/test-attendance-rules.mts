@@ -1355,6 +1355,13 @@ check(
   await attempt(() => getDoc(doc(db, 'sessions', 'dash-b'))),
   'denied',
 );
+check(
+  'aslab boleh query daftar users untuk distribusi lab',
+  await attempt(() =>
+    getDocs(query(collection(db, 'users'), where('role', '==', 'student'))),
+  ),
+  'allowed',
+);
 await signOut(auth);
 
 // --- #68: Kunci slot lab per jam mencegah sesi bentrok ---

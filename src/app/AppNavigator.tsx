@@ -313,11 +313,13 @@ export function AppNavigator() {
   };
 
   const [activeKey, setActiveKey] = useState('Home');
+  const [currentRoute, setCurrentRoute] = useState('DockTabs');
 
   useEffect(() => {
     const sync = (state: { index?: number; routes: any[] } | undefined) => {
       const route = state?.routes[state.index ?? 0];
       const name = route?.name ?? 'DockTabs';
+      setCurrentRoute(name);
       // Layar yang ditumpuk mempertahankan tab asalnya.
       if (name !== 'DockTabs') return;
       const tab = route?.params?.tab;
@@ -503,14 +505,15 @@ export function AppNavigator() {
                 </Stack.Navigator>
               </View>
 
-              <BottomDock
-                tabs={DOCK_TABS}
-                activeKey={activeKey}
-                onTabPress={onTabPress}
-                fab={
-                  actorRole === 'praktikan'
-                    ? {
-                        glyph: 'camera',
+              {currentRoute === 'DockTabs' ? (
+                <BottomDock
+                  tabs={DOCK_TABS}
+                  activeKey={activeKey}
+                  onTabPress={onTabPress}
+                  fab={
+                    actorRole === 'praktikan'
+                      ? {
+                        glyph: 'qr-code',
                         label: 'Scan presensi',
                         onPress: () => {
                           navigation.navigate('BarcodeScan', {
@@ -518,9 +521,10 @@ export function AppNavigator() {
                           });
                         },
                       }
-                    : undefined
-                }
-              />
+                      : undefined
+                  }
+                />
+              ) : null}
             </View>
           </NotificationInboxProvider>
         </LeaveProvider>

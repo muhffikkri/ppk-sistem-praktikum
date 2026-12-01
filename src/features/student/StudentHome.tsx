@@ -15,13 +15,11 @@ import {
   CardContent,
   EmptyState,
   ErrorState,
-  IconButton,
   ListRow,
   NotificationDot,
   Screen,
   SectionHeader,
   SkeletonList,
-  StatRow,
   StatusBadge,
   Text,
   type BadgeTone,
@@ -54,19 +52,33 @@ const DAY_SHORT = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
 
 type QuickTone = 'violet' | 'lime' | 'pink' | 'blue';
 
-const QUICK_TONE: Record<QuickTone, { bg: string; fg: string }> = {
-  violet: { bg: colors.lavenderSubtle, fg: colors.violet },
-  lime: { bg: colors.lime, fg: colors.ink },
-  pink: { bg: colors.pink, fg: colors.pinkInk },
-  blue: { bg: colors.blueSoft, fg: colors.blue },
+const QUICK_TONE: Record<
+  QuickTone,
+  { bg: string; border: string; fg: string }
+> = {
+  pink: {
+    bg: colors.pinkSoft,
+    border: colors.pinkBorder,
+    fg: colors.pinkInk,
+  },
+  blue: {
+    bg: colors.blueSoft,
+    border: colors.blueBorder,
+    fg: colors.blue,
+  },
+  violet: {
+    bg: colors.lavenderSubtle,
+    border: colors.lavender,
+    fg: colors.violet,
+  },
+  lime: {
+    bg: colors.limeSoft,
+    border: colors.limeBorder,
+    fg: colors.limeInk,
+  },
 };
 
 const LEAVE_DOT_TYPES = ['leave_decided'] as const;
-const ATTENDANCE_DOT_TYPES = [
-  'session_scheduled',
-  'session_opened',
-  'schedule_changed',
-] as const;
 const FINE_DOT_TYPES = [
   'fine_issued',
   'payment_success',
@@ -90,77 +102,6 @@ function dayParts(iso: string) {
   };
 }
 
-function progressOf(part: number, whole: number) {
-  return whole > 0 ? Math.min(1, part / whole) : 0;
-}
-
-function MetricCard({
-  label,
-  value,
-  suffix,
-  progress,
-  fill,
-  caption,
-}: {
-  label: string;
-  value: string | number;
-  suffix?: string;
-  progress: number;
-  fill: string;
-  caption: string;
-}) {
-  const width = `${Math.round(progress * 100)}%`;
-  return (
-    <View style={styles.metric}>
-      <Text variant="caption" tone="muted" numberOfLines={1}>
-        {label}
-      </Text>
-      <View style={styles.metricValueRow}>
-        <Text variant="title" numberOfLines={1}>
-          {String(value)}
-        </Text>
-        {suffix ? (
-          <Text variant="caption" tone="muted" numberOfLines={1}>
-            {suffix}
-          </Text>
-        ) : null}
-      </View>
-      <View style={styles.track}>
-        <View style={[styles.trackFill, { backgroundColor: fill, width }]} />
-      </View>
-      <Text variant="caption" tone="muted" numberOfLines={1}>
-        {caption}
-      </Text>
-    </View>
-  );
-}
-
-function HeroMeta({
-  icon,
-  label,
-  value,
-}: {
-  icon: IconName;
-  label: string;
-  value: string;
-}) {
-  return (
-    <View style={styles.metaItem}>
-      <View style={styles.metaIcon} importantForAccessibility="no">
-        <Ionicons name={icon} size={16} color={colors.onPrimary} />
-      </View>
-      <View style={styles.metaText}>
-        <Text variant="caption" tone="onDarkMuted" numberOfLines={1}>
-          {label}
-        </Text>
-        <Text variant="captionStrong" tone="onDark" numberOfLines={1}>
-          {value}
-        </Text>
-      </View>
-    </View>
-  );
-}
-
 function QuickAction({
   icon,
   label,
@@ -179,13 +120,20 @@ function QuickAction({
     <Card
       onPress={onPress}
       accessibilityLabel={dot ? `${label}, ada notifikasi belum dibaca` : label}
-      style={styles.quickAction}
+      style={[
+        styles.quickAction,
+        { backgroundColor: t.bg, borderColor: t.border },
+      ]}
     >
-      <View style={[styles.quickIcon, { backgroundColor: t.bg }]}>
-        <Ionicons name={icon} size={20} color={t.fg} />
+      <View style={styles.quickIconContainer}>
+        <Ionicons name={icon} size={28} color={t.fg} />
         {dot ? <NotificationDot /> : null}
       </View>
-      <Text variant="captionStrong" numberOfLines={1} style={styles.quickLabel}>
+      <Text
+        variant="captionStrong"
+        numberOfLines={1}
+        style={[styles.quickLabel, { color: t.fg }]}
+      >
         {label}
       </Text>
     </Card>
@@ -205,10 +153,6 @@ export function StudentHome({ navigation }: { navigation: Nav }) {
   } = useStudentAttendanceViewModel();
   const { notifications } = useNotificationInbox();
   const hasUnreadLeave = hasUnreadNotification(notifications, LEAVE_DOT_TYPES);
-  const hasUnreadAttendance = hasUnreadNotification(
-    notifications,
-    ATTENDANCE_DOT_TYPES,
-  );
   const hasUnreadFine = hasUnreadNotification(notifications, FINE_DOT_TYPES);
 
   const topBar = <RootTopBar />;
@@ -280,11 +224,6 @@ export function StudentHome({ navigation }: { navigation: Nav }) {
     })
     .slice(0, WEEK_ROWS);
 
-  const total = sessions.length;
-  const attended = attendanceHistory.length;
-  const openCount = sessions.filter((s) => s.status === 'open').length;
-  const closedCount = sessions.filter((s) => s.status === 'closed').length;
-
   const openDetail = (sessionId: string) =>
     navigation.navigate('StudentSessionDetail', { sessionId });
 
@@ -292,16 +231,12 @@ export function StudentHome({ navigation }: { navigation: Nav }) {
     <Screen>
       {topBar}
       <View style={styles.feed}>
-        {error ? (
-          <Banner
-            tone="danger"
-            title="Aksi presensi terkendala"
-            message={error}
-            onDismiss={() => reportError(null)}
-          />
-        ) : null}
-
-        <Card interactive={false}>
+        <Card
+          accessibilityLabel="Buka profil praktikan"
+          accessibilityHint="Membuka layar profil dan pengaturan akun"
+          onPress={() => openDockTab(navigation, 'Profile')}
+          style={styles.profileCard}
+        >
           <CardContent>
             <View style={styles.profileRow}>
               <Avatar name={displayName} size={44} tone="lavender" />
@@ -324,48 +259,23 @@ export function StudentHome({ navigation }: { navigation: Nav }) {
                     'Akun praktikan'}
                 </Text>
               </View>
-              <IconButton
-                icon="id-card-outline"
-                accessibilityLabel="Buka kartu profil praktikan"
-                variant="soft"
-                onPress={() => openDockTab(navigation, 'Profile')}
+              <Ionicons
+                name="chevron-forward"
+                size={18}
+                color={colors.inkSubtle}
               />
             </View>
           </CardContent>
         </Card>
 
-        <View style={styles.section}>
-          <SectionHeader title="Pintasan Praktikum" />
-          <View style={styles.quickRow}>
-            <QuickAction
-              icon="calendar-outline"
-              label="Jadwal"
-              tone="violet"
-              onPress={() => openDockTab(navigation, 'Schedule')}
-            />
-            <QuickAction
-              icon="checkmark-done-outline"
-              label="Riwayat"
-              tone="lime"
-              dot={hasUnreadAttendance}
-              onPress={() => openDockTab(navigation, 'Attendance')}
-            />
-            <QuickAction
-              icon="document-text-outline"
-              label="Izin"
-              tone="pink"
-              dot={hasUnreadLeave}
-              onPress={() => navigation.navigate('StudentLeaveList')}
-            />
-            <QuickAction
-              icon="cash-outline"
-              label="Denda"
-              tone="blue"
-              dot={hasUnreadFine}
-              onPress={() => navigation.navigate('StudentFineList')}
-            />
-          </View>
-        </View>
+        {error ? (
+          <Banner
+            tone="danger"
+            title="Aksi presensi terkendala"
+            message={error}
+            onDismiss={() => reportError(null)}
+          />
+        ) : null}
 
         {hero ? (
           <Card
@@ -395,24 +305,45 @@ export function StudentHome({ navigation }: { navigation: Nav }) {
               </View>
 
               <View style={styles.heroTitle}>
-                <Text variant="subtitle" tone="onDark" numberOfLines={2}>
-                  {hero.courseName}
-                </Text>
-                <Text variant="body" tone="onDarkMuted" numberOfLines={2}>
-                  {`${hero.title ?? hero.groupName} · ${formatSessionDate(hero.startsAt)}`}
+                <View style={styles.heroTitleRow}>
+                  <Text
+                    variant="subtitle"
+                    tone="onDark"
+                    numberOfLines={2}
+                    style={styles.heroCourseName}
+                  >
+                    {hero.courseName}
+                  </Text>
+                  {hero.groupName ? (
+                    <StatusBadge
+                      label={hero.groupName}
+                      tone="lime"
+                    />
+                  ) : null}
+                </View>
+                <Text variant="body" tone="onDarkMuted" numberOfLines={1}>
+                  {`${hero.title ? `${hero.title} · ` : ''}${formatSessionDate(hero.startsAt)}`}
                 </Text>
               </View>
 
-              <View style={styles.metaGrid}>
-                <HeroMeta
-                  icon="business-outline"
-                  label="Laboratorium"
-                  value={hero.lab ?? 'Belum ditentukan'}
+              <View style={styles.heroLabCard}>
+                <Ionicons
+                  name="business-outline"
+                  size={16}
+                  color={colors.onPrimary}
                 />
-                <HeroMeta
-                  icon="people-outline"
-                  label="Kelas"
-                  value={hero.groupName}
+                <Text
+                  variant="captionStrong"
+                  tone="onDark"
+                  numberOfLines={1}
+                  style={styles.heroLabText}
+                >
+                  {hero.lab ?? 'Lokasi laboratorium belum ditentukan'}
+                </Text>
+                <Ionicons
+                  name="chevron-forward"
+                  size={14}
+                  color={colors.onInkMuted}
                 />
               </View>
 
@@ -469,36 +400,28 @@ export function StudentHome({ navigation }: { navigation: Nav }) {
         )}
 
         <View style={styles.section}>
-          <SectionHeader
-            title="Progres & Kehadiran"
-            actionLabel="Riwayat"
-            onAction={() => openDockTab(navigation, 'Attendance')}
-          />
-          <StatRow>
-            <MetricCard
-              label="Presensi"
-              value={attended}
-              suffix={`/ ${total}`}
-              progress={progressOf(attended, total)}
-              fill={colors.violet}
-              caption="Sesi hadir tercatat"
+          <View style={styles.quickRow}>
+            <QuickAction
+              icon="document-text-outline"
+              label="Izin"
+              tone="pink"
+              dot={hasUnreadLeave}
+              onPress={() => navigation.navigate('StudentLeaveList')}
             />
-            <MetricCard
-              label="Selesai"
-              value={closedCount}
-              suffix={`/ ${total}`}
-              progress={progressOf(closedCount, total)}
-              fill={colors.successInk}
-              caption="Sesi sudah ditutup"
+            <QuickAction
+              icon="cash-outline"
+              label="Denda"
+              tone="blue"
+              dot={hasUnreadFine}
+              onPress={() => navigation.navigate('StudentFineList')}
             />
-            <MetricCard
-              label="Dibuka"
-              value={openCount}
-              progress={progressOf(openCount, total)}
-              fill={colors.limeHover}
-              caption="Siap untuk presensi"
+            <QuickAction
+              icon="map-outline"
+              label="Peta Lab"
+              tone="violet"
+              onPress={() => navigation.navigate('LabMaps')}
             />
-          </StatRow>
+          </View>
         </View>
 
         {needsAction.length > 0 ? (
@@ -567,6 +490,13 @@ const styles = StyleSheet.create({
   feed: { gap: spacing.xl },
   section: { gap: spacing.sm },
 
+  profileCard: {
+    backgroundColor: colors.panel,
+    borderRadius: radius['2xl'],
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    ...shadow.card,
+  },
   profileRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -589,25 +519,23 @@ const styles = StyleSheet.create({
   },
   heroTime: { flexShrink: 1 },
   heroTitle: { gap: spacing.xs },
-  metaGrid: { flexDirection: 'row', gap: spacing.sm },
-  metaItem: {
-    flex: 1,
+  heroTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  heroCourseName: { flex: 1 },
+  heroLabCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    padding: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
     borderRadius: radius.md,
     backgroundColor: colors.onInkRaised,
   },
-  metaIcon: {
-    width: 28,
-    height: 28,
-    borderRadius: radius.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.onInkSubtle,
-  },
-  metaText: { flex: 1 },
+  heroLabText: { flex: 1 },
   heroAction: { marginTop: spacing.xs },
   heroCta: {
     minHeight: 48,
@@ -619,28 +547,6 @@ const styles = StyleSheet.create({
     borderRadius: radius['2xl'],
     backgroundColor: colors.lime,
   },
-
-  metric: {
-    gap: spacing.xs,
-    padding: spacing.md,
-    borderRadius: radius['2xl'],
-    backgroundColor: colors.panel,
-    borderWidth: 1,
-    borderColor: colors.border,
-    ...shadow.card,
-  },
-  metricValueRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: spacing.xs,
-  },
-  track: {
-    height: 6,
-    borderRadius: radius.full,
-    backgroundColor: colors.surface,
-    overflow: 'hidden',
-  },
-  trackFill: { height: '100%', borderRadius: radius.full },
 
   scheduleCard: {
     flexDirection: 'row',
@@ -663,17 +569,21 @@ const styles = StyleSheet.create({
   quickAction: {
     flex: 1,
     alignItems: 'center',
-    gap: spacing.xs,
-    padding: spacing.sm,
-    minHeight: 88,
+    justifyContent: 'center',
+    gap: spacing.sm,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.xs,
+    minHeight: 90,
+    borderRadius: radius['2xl'],
+    borderWidth: 1,
+    ...shadow.card,
   },
-  quickIcon: {
+  quickIconContainer: {
     position: 'relative',
-    width: 40,
-    height: 40,
-    borderRadius: radius.full,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  quickLabel: { textAlign: 'center' },
+  quickLabel: {
+    textAlign: 'center',
+  },
 });

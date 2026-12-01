@@ -13,7 +13,6 @@ import {
   Card,
   EmptyState,
   ErrorState,
-  Header,
   Screen,
   SegmentedControl,
   SkeletonList,
@@ -32,7 +31,6 @@ import {
 } from '../../state';
 import { formatClock } from '../student/formatters';
 import { SessionPreviewSheet } from './SessionPreviewSheet';
-import { RootTopBar } from '../shell/RootTopBar';
 import { useCalendarViewModel } from './useCalendarViewModel';
 import { WeekStrip } from './WeekStrip';
 
@@ -147,7 +145,6 @@ export function CalendarScreen({ navigation }: Props) {
   if (source.loading) {
     return (
       <Screen>
-        <RootTopBar />
         <SkeletonList variant="card" count={3} label="Memuat kalender…" />
       </Screen>
     );
@@ -155,7 +152,6 @@ export function CalendarScreen({ navigation }: Props) {
   if (source.error) {
     return (
       <Screen>
-        <RootTopBar />
         <ErrorState
           title="Gagal memuat kalender"
           message={source.error}
@@ -230,11 +226,11 @@ export function CalendarScreen({ navigation }: Props) {
 
   return (
     <Screen>
-      {/* <RootTopBar /> */}
-
-      <BackButton onPress={() => navigation.goBack()} />
-
-      <Header title={cal.monthYear} />
+      <BackButton
+        title="Kalender"
+        accent={cal.monthYear}
+        onPress={() => navigation.goBack()}
+      />
 
       <SegmentedControl
         options={VIEWS}

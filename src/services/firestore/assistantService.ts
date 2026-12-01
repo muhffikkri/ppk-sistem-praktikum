@@ -11,11 +11,12 @@ import {
   writeBatch,
   updateDoc,
   deleteField,
+  arrayUnion,
 } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { openSessionOnServer } from '../sessionServer/openSession';
 import { callServerAction } from '../sessionServer/serverAction';
-import { groupBySession } from './batching';
+import { chunkIds, groupBySession } from './batching';
 import { normalizeAttendanceRecord } from './normalize';
 import { logServiceError, logServiceEvent, summarizeIds } from './serviceLog';
 import { validateSessionTimeBlock } from '../../domain/sessionTimeRules';
@@ -105,6 +106,48 @@ function toFailure(e: unknown, operation: string): AsyncFailure {
 // CRUD: Classes
 // ============================================================
 
+/**
+ * Sinkronisasi akses Aslab ke kelas dalam cakupan mata kuliah yang dikelola.
+ * Hanya menjalankan query yang diizinkan Firestore rules (`courseCode in ...`)
+ * dan mengabaikan permission-denied secara senyap bila rules terbaru belum di-deploy.
+ */
+export async function syncAssistantWithClasses(
+  uid: string,
+  managedCourseIds?: readonly string[],
+): Promise<void> {
+  if (!uid || !managedCourseIds?.length) return;
+  try {
+    const chunks = chunkIds(managedCourseIds.filter(Boolean));
+    const updates: Promise<void>[] = [];
+
+    for (const courseChunk of chunks) {
+      const snap = await getDocs(
+        query(classesCol, where('courseCode', 'in', courseChunk)),
+      );
+      for (const docSnap of snap.docs) {
+        const data = docSnap.data();
+        const assistantIds: string[] = Array.isArray(data.assistantIds)
+          ? data.assistantIds
+          : [];
+        if (!assistantIds.includes(uid)) {
+          updates.push(
+            updateDoc(doc(db, 'classes', docSnap.id), {
+              assistantIds: arrayUnion(uid),
+              updatedAt: new Date().toISOString(),
+            }).catch(() => undefined),
+          );
+        }
+      }
+    }
+
+    if (updates.length > 0) {
+      await Promise.all(updates);
+    }
+  } catch {
+    // Best-effort sync; abaikan bila rules belum mengizinkan pembaruan otomatis.
+  }
+}
+
 export async function createClass(
   actorUid: string,
   input: ClassInput,
@@ -121,11 +164,24 @@ export async function createClass(
   }
 
   try {
+    const assistantUids = new Set<string>([actorUid]);
+    try {
+      const usersSnap = await getDocs(
+        query(
+          collection(db, 'users'),
+          where('role', 'in', ['assistant', 'lab_assistant']),
+        ),
+      );
+      usersSnap.docs.forEach((d) => assistantUids.add(d.id));
+    } catch {
+      // Fallback jika query users terkendala
+    }
+
     const docRef = await addDoc(classesCol, {
-      courseCode: input.courseCode,
+      courseCode: input.courseCode ?? '',
       courseName,
       groupName,
-      assistantIds: [actorUid],
+      assistantIds: Array.from(assistantUids),
       participantIds: [],
       createdBy: actorUid,
       createdAt: new Date().toISOString(),
@@ -638,35 +694,110 @@ export function subscribeClasses(
   uid: string,
   onClasses: (classes: PracticalClass[]) => void,
   onError: (msg: string) => void,
+  managedCourseIds?: readonly string[],
 ) {
   logServiceEvent({
     service: 'assistantService',
     operation: 'subscribeClasses',
     uid,
   });
-  const q = query(
+
+  const ownQuery = query(
     classesCol,
     where('assistantIds', 'array-contains', uid),
     orderBy('createdAt', 'desc'),
   );
-  return onSnapshot(
-    q,
-    (snap: any) => {
-      const classes = snap.docs.map(
-        (d: any) => ({ id: d.id, ...d.data() }) as PracticalClass,
-      );
-      onClasses(classes);
-    },
-    (err: any) => {
-      logServiceError({
-        service: 'assistantService',
-        operation: 'subscribeClasses',
-        uid,
-        error: err,
-      });
-      onError(err.message || 'Gagal memuat kelas');
-    },
+
+  const courseChunks = managedCourseIds?.length
+    ? chunkIds(managedCourseIds.filter(Boolean))
+    : [];
+
+  if (courseChunks.length === 0) {
+    return onSnapshot(
+      ownQuery,
+      (snap: any) => {
+        const classes = snap.docs.map(
+          (d: any) => ({ id: d.id, ...d.data() }) as PracticalClass,
+        );
+        onClasses(classes);
+      },
+      (err: any) => {
+        logServiceError({
+          service: 'assistantService',
+          operation: 'subscribeClasses',
+          uid,
+          error: err,
+        });
+        onError(err.message || 'Gagal memuat kelas');
+      },
+    );
+  }
+
+  // Untuk Aslab: gabungkan kelas tempat ia ditugaskan + kelas dalam cakupan mata kuliah.
+  const buckets = new Map<string, PracticalClass[]>();
+  const emitMerged = () => {
+    const byId = new Map<string, PracticalClass>();
+    for (const list of buckets.values()) {
+      for (const cls of list) byId.set(cls.id, cls);
+    }
+    const merged = [...byId.values()].sort((a, b) =>
+      (b.createdAt ?? '').localeCompare(a.createdAt ?? ''),
+    );
+    onClasses(merged);
+  };
+
+  const unsubs: (() => void)[] = [];
+  unsubs.push(
+    onSnapshot(
+      ownQuery,
+      (snap: any) => {
+        buckets.set(
+          'own',
+          snap.docs.map(
+            (d: any) => ({ id: d.id, ...d.data() }) as PracticalClass,
+          ),
+        );
+        emitMerged();
+      },
+      (err: any) => {
+        logServiceError({
+          service: 'assistantService',
+          operation: 'subscribeClasses',
+          uid,
+          error: err,
+        });
+        onError(err.message || 'Gagal memuat kelas');
+      },
+    ),
   );
+
+  courseChunks.forEach((courseChunk, index) => {
+    const key = `course:${index}`;
+    const q = query(classesCol, where('courseCode', 'in', courseChunk));
+    unsubs.push(
+      onSnapshot(
+        q,
+        (snap: any) => {
+          buckets.set(
+            key,
+            snap.docs.map(
+              (d: any) => ({ id: d.id, ...d.data() }) as PracticalClass,
+            ),
+          );
+          emitMerged();
+        },
+        () => {
+          // Abaikan bila cakupan belum punya dokumen yang cocok.
+          buckets.set(key, []);
+          emitMerged();
+        },
+      ),
+    );
+  });
+
+  return () => {
+    for (const unsub of unsubs) unsub();
+  };
 }
 
 export function subscribeSessions(

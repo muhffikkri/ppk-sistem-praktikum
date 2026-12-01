@@ -256,7 +256,10 @@ function LabForm({
 
   return (
     <Screen withDock={false}>
-      <BackButton onPress={onDone} />
+      <BackButton
+        title={existing ? 'Edit Laboratorium' : 'Tambah Laboratorium'}
+        onPress={onDone}
+      />
 
       <View style={styles.form}>
         {existing ? (

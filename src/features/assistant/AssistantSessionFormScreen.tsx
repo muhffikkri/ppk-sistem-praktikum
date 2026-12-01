@@ -23,8 +23,8 @@ import {
   Text,
   TextField,
   BackButton,
-  Header,
 } from '../../shared/ui';
+import { formatWeekdayDayMonth } from '../../shared/format/date';
 import { useAssistantSessionsViewModel } from '../../state';
 import { TimeSlotGrid } from './components/TimeSlotGrid';
 import { useLabManagement } from '../labs/useLabManagement';
@@ -191,11 +191,16 @@ export function AssistantSessionFormScreen({ route, navigation }: Props) {
 
   return (
     <Screen withDock={false}>
-      <BackButton onPress={() => navigation.goBack()} />
-
-      <Header title="Buka Sesi Baru" description="Informasi Sesi" />
+      <BackButton
+        title={isEditing ? 'Edit Sesi' : 'Buka Sesi Baru'}
+        onPress={() => navigation.goBack()}
+      />
 
       <View style={styles.form}>
+        <Text variant="caption" tone="muted">
+          Informasi Sesi
+        </Text>
+
         {isEditing && !editable ? (
           <Banner
             tone="warning"
@@ -241,32 +246,6 @@ export function AssistantSessionFormScreen({ route, navigation }: Props) {
           placeholder="Mis. Pertemuan 1"
         />
 
-        <DateTimeField
-          label="Tanggal"
-          mode="date"
-          value={day}
-          onChange={(value) => {
-            setDay(value);
-            relocateSelection(value, selectedLab);
-          }}
-        />
-
-        <TimeSlotGrid
-          occupiedHours={occupiedHours}
-          startHour={startHour}
-          endHour={endHour}
-          onSelect={(nextStart, nextEnd) => {
-            setStartHour(nextStart);
-            setEndHour(nextEnd);
-            setEndError(undefined);
-          }}
-        />
-        {endError ? (
-          <Text variant="caption" tone="danger">
-            {endError}
-          </Text>
-        ) : null}
-
         {labsError ? (
           <Banner tone="danger" title="Gagal memuat lab" message={labsError} />
         ) : !labsLoading && selectableLabs.length === 0 ? (
@@ -310,12 +289,66 @@ export function AssistantSessionFormScreen({ route, navigation }: Props) {
           />
         )}
 
+        <DateTimeField
+          label="Tanggal"
+          mode="date"
+          value={day}
+          onChange={(value) => {
+            setDay(value);
+            relocateSelection(value, selectedLab);
+          }}
+        />
+
+        <View style={styles.timeSection}>
+          {selectedLab ? (
+            <Text variant="caption" tone="muted">
+              {`Ketersediaan di ${selectedLab.name} (${formatWeekdayDayMonth(day)}): ${
+                occupiedHours.size > 0
+                  ? `${occupiedHours.size} blok jam sudah terpakai`
+                  : 'Semua jam tersedia'
+              }`}
+            </Text>
+          ) : (
+            <Text variant="caption" tone="muted">
+              Pilih lokasi lab untuk memeriksa ketersediaan jam praktikum.
+            </Text>
+          )}
+
+          <TimeSlotGrid
+            occupiedHours={occupiedHours}
+            startHour={startHour}
+            endHour={endHour}
+            onSelect={(nextStart, nextEnd) => {
+              if (!selectedLab) {
+                setLabError('Pilih lab tempat praktikum terlebih dahulu');
+                return;
+              }
+              setStartHour(nextStart);
+              setEndHour(nextEnd);
+              setEndError(undefined);
+            }}
+          />
+          {endError ? (
+            <Text variant="caption" tone="danger">
+              {endError}
+            </Text>
+          ) : null}
+        </View>
+
         {formError ? (
           <Banner tone="danger" title="Gagal menyimpan" message={formError} />
         ) : null}
 
         <Button
-          label={isEditing ? 'Simpan perubahan' : 'Buat sesi'}
+          label={
+            submitting
+              ? isEditing
+                ? 'Menyimpan…'
+                : 'Membuat sesi…'
+              : isEditing
+                ? 'Simpan perubahan'
+                : 'Buat sesi'
+          }
           loading={submitting}
           disabled={submitting || !editable}
           onPress={handleSubmit}
@@ -327,4 +360,5 @@ export function AssistantSessionFormScreen({ route, navigation }: Props) {
 
 const styles = StyleSheet.create({
   form: { gap: spacing.md },
+  timeSection: { gap: spacing.xs },
 });

@@ -89,18 +89,19 @@ export function ScreenList<T>({
     }, LOAD_MORE_DELAY);
   }, [hasMore, loadingMore, pageSize]);
 
+  const paddingTop = insets.top + spacing.lg;
   const paddingBottom = withDock
     ? DOCK_FAB_OVERLAP + spacing['2xl']
     : insets.bottom + spacing['2xl'];
 
   return (
-    <SafeAreaView edges={['left', 'right', 'top']} style={styles.safeArea}>
+    <SafeAreaView edges={['left', 'right']} style={styles.safeArea}>
       <FlatList
         style={styles.flex}
         contentContainerStyle={[
           styles.content,
           !isNarrow && styles.contentWide,
-          { paddingBottom },
+          { paddingTop, paddingBottom },
         ]}
         data={visibleData}
         renderItem={renderItem}
@@ -146,7 +147,7 @@ function RowGap() {
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.surface },
   flex: { flex: 1 },
-  content: { flexGrow: 1, padding: spacing.lg },
+  content: { flexGrow: 1, paddingHorizontal: spacing.lg },
   // Matches Screen's wide-device column.
   contentWide: { width: '70%', alignSelf: 'center' },
   header: { gap: spacing.xl },

@@ -10,7 +10,6 @@ import {
   EmptyState,
   InfoRow,
   Screen,
-  Header,
   spacing,
   StatCard,
   StatRow,
@@ -47,7 +46,7 @@ export function AssistantSessionDetailScreen({ route, navigation }: Props) {
   if (!session) {
     return (
       <Screen withDock={false}>
-        <BackButton onPress={() => navigation.goBack()} />
+        <BackButton title="Detail Sesi" onPress={() => navigation.goBack()} />
         <EmptyState
           icon="alert-circle-outline"
           title="Sesi tidak ditemukan"
@@ -76,9 +75,7 @@ export function AssistantSessionDetailScreen({ route, navigation }: Props) {
 
   return (
     <Screen withDock={false}>
-      <BackButton onPress={() => navigation.goBack()} />
-
-      <Header title="Detail Sesi" description="Informasi Sesi" />
+      <BackButton title="Detail Sesi" onPress={() => navigation.goBack()} />
 
       {feedback ? (
         <Banner

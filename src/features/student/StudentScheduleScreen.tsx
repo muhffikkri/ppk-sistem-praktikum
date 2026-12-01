@@ -21,7 +21,6 @@ import {
   type SegmentedOption,
 } from '../../shared/ui';
 import { useStudentAttendanceViewModel } from '../../state';
-import { RootTopBar } from '../shell/RootTopBar';
 import { formatClock, formatSessionDate, formatTimeRange } from './formatters';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'DockTabs'>;
@@ -165,7 +164,6 @@ export function StudentScheduleScreen({ navigation }: Props) {
   if (loading) {
     return (
       <Screen>
-        <RootTopBar />
         <SkeletonList variant="card" count={4} label="Memuat jadwal…" />
       </Screen>
     );
@@ -174,7 +172,6 @@ export function StudentScheduleScreen({ navigation }: Props) {
   if (error) {
     return (
       <Screen>
-        <RootTopBar />
         <ErrorState
           title="Gagal memuat jadwal"
           message={error}
@@ -187,7 +184,6 @@ export function StudentScheduleScreen({ navigation }: Props) {
   const sorted = [...sessions].sort(
     (a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime(),
   );
-  const openCount = sessions.filter((s) => s.status === 'open').length;
   const bySessionId = new Map(
     attendanceHistory.map((record) => [record.sessionId, record]),
   );
@@ -204,9 +200,9 @@ export function StudentScheduleScreen({ navigation }: Props) {
 
   return (
     <Screen>
-      <RootTopBar />
       <Header
         title="Jadwal"
+        accent="praktikum"
         description={`${sorted.length} sesi praktikum terdaftar`}
       />
 

@@ -23,6 +23,7 @@ import {
   closeSession,
   subscribeClasses,
   subscribeSessions,
+  syncAssistantWithClasses,
   subscribeAttendanceForSession,
   subscribeAttendanceForSessionChunk,
 } from '../services/firestore/assistantService';
@@ -208,9 +209,14 @@ export const AssistantSessionsProvider = ({
   const classesReadyRef = useRef(false);
   const sessionsReadyRef = useRef(false);
 
+  const managedCourseKey = [...(user?.managedCourseIds ?? [])]
+    .filter(Boolean)
+    .sort()
+    .join('|');
+
   // Set up real-time listeners scoped to the signed-in assistant.
   useEffect(() => {
-    // Profil praktikan milik akun sebelumnya tidak boleh terbawa ke akun lain.
+    // Profil praktikan dan state milik akun sebelumnya tidak boleh terbawa ke akun lain.
     studentsCacheRef.current.clear();
 
     if (!enabled) {
@@ -226,8 +232,14 @@ export const AssistantSessionsProvider = ({
 
     classesReadyRef.current = false;
     sessionsReadyRef.current = false;
+    // Reset sesi/kelas/presensi akun lama sebelum listener baru aktif agar tidak
+    // memicu query attendance dengan sesi milik akun sebelumnya (permission-denied).
+    dispatch({ type: 'RESET' });
     dispatch({ type: 'SET_LOADING', loading: true });
-    dispatch({ type: 'SET_ERROR', error: null });
+
+    const managedCourseIds = managedCourseKey
+      ? managedCourseKey.split('|')
+      : [];
 
     const loadStudentsDirectory = async (classes: PracticalClass[]) => {
       const ids = new Set<string>();
@@ -284,6 +296,9 @@ export const AssistantSessionsProvider = ({
       }
     };
 
+    // Sinkronisasi kelas dalam cakupan mata kuliah Aslab (best-effort).
+    void syncAssistantWithClasses(uid, managedCourseIds);
+
     const classesUnsubscribe = subscribeClasses(
       uid,
       (classes) => {
@@ -295,6 +310,7 @@ export const AssistantSessionsProvider = ({
         dispatch({ type: 'SET_ERROR', error: msg });
         dispatch({ type: 'SET_LOADING', loading: false });
       },
+      managedCourseIds,
     );
 
     const sessionsUnsubscribe = subscribeSessions(
@@ -313,9 +329,14 @@ export const AssistantSessionsProvider = ({
       classesUnsubscribe();
       sessionsUnsubscribe();
     };
-  }, [enabled, user?.uid, retryCounter]);
+  }, [enabled, user?.uid, managedCourseKey, retryCounter]);
 
-  const sessionIds = state.sessions.map((s) => s.id).join(',');
+  const sessionIds = user?.uid
+    ? state.sessions
+        .filter((s) => (s.assistantIds ?? []).includes(user.uid))
+        .map((s) => s.id)
+        .join(',')
+    : '';
 
   // One attendance listener per rules-safe chunk instead of one per session.
   // Only chunks whose membership changed are resubscribed; each snapshot

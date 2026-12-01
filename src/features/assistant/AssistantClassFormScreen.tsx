@@ -1,8 +1,9 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import type { RootStackParamList } from '../../app/navigation';
+import { canManageLabMaster } from '../../domain/asprakScope';
 import {
   Avatar,
   Banner,
@@ -16,13 +17,21 @@ import {
   Text,
   TextField,
   BackButton,
-  Header,
 } from '../../shared/ui';
-import { useAssistantSessionsViewModel } from '../../state';
+import { useAssistantSessionsViewModel, useAuth } from '../../state';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'AssistantClassForm'>;
 
 export function AssistantClassFormScreen({ route, navigation }: Props) {
+  const { user } = useAuth();
+  const isAslab = canManageLabMaster(user?.role);
+
+  useEffect(() => {
+    if (!isAslab) {
+      navigation.goBack();
+    }
+  }, [isAslab, navigation]);
+
   const {
     getClassById,
     createClass,
@@ -107,11 +116,15 @@ export function AssistantClassFormScreen({ route, navigation }: Props) {
 
   return (
     <Screen withDock={false}>
-      <BackButton onPress={() => navigation.goBack()} />
-
-      <Header title="Detail Kelas" description="Informasi Kelas" />
+      <BackButton
+        title={classId ? 'Detail Kelas' : 'Buat Kelas Baru'}
+        onPress={() => navigation.goBack()}
+      />
 
       <View style={styles.form}>
+        <Text variant="caption" tone="muted">
+          Informasi Kelas
+        </Text>
         <TextField
           label="Kode mata kuliah"
           value={courseCode}

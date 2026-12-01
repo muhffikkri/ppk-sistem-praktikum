@@ -71,7 +71,10 @@ service cloud.firestore {
         && request.resource.data.endsAtMs is int
         && request.resource.data.endsAtMs > request.resource.data.startsAtMs
         && exists(/databases/$(database)/documents/classes/$(request.resource.data.classId))
-        && request.auth.uid in get(/databases/$(database)/documents/classes/$(request.resource.data.classId)).data.assistantIds
+        && (
+          request.auth.uid in get(/databases/$(database)/documents/classes/$(request.resource.data.classId)).data.assistantIds
+          || isAslab()
+        )
         && (
           (request.resource.data.get('labId', null) == resource.data.get('labId', null)
             && request.resource.data.get('toleranceMinutes', null) == resource.data.get('toleranceMinutes', null)
@@ -111,12 +114,13 @@ service cloud.firestore {
     // 1. Profil Pengguna
     match /users/{uid} {
       // Asisten hanya boleh mengambil profil praktikan satu per satu (nama/NIM
-      // untuk rekap). Query seluruh users dilarang; pencarian email lewat
-      // Cloud Function resolveStudentByEmail.
+      // untuk rekap). Aslab dapat membaca daftar pengguna untuk autocomplete
+      // distribusi lab; praktikan dan Asprak tetap dilarang query seluruh users.
       allow get: if isSignedIn()
         && (request.auth.uid == uid
+          || isAslab()
           || (isAssistant() && resource.data.role == 'student'));
-      allow list: if false;
+      allow list: if isAslab();
 
       // Role lab_assistant tidak bisa dipilih sendiri saat registrasi publik;
       // managedCourseIds hanya boleh ditetapkan oleh admin (Admin SDK).
@@ -186,12 +190,14 @@ service cloud.firestore {
 
     // 2. Kelas & Peserta
     match /classes/{classId} {
-      // Aslab membaca kelas mata kuliah yang dikelola untuk dashboard (SRS-4.12).
+      // Aslab membaca semua kelas untuk koordinasi lab; Asprak membaca kelas yang ditugaskan.
       allow read: if (isAssistant() && request.auth.uid in resource.data.assistantIds)
+        || isAslab()
         || (isStudent() && request.auth.uid in resource.data.participantIds)
         || isLabManagerForCourse(resource.data.get('courseCode', null));
 
-      allow create: if isAssistant()
+      // Hanya Aslab yang berwenang membuat kelas praktikum baru.
+      allow create: if isAslab()
         && request.resource.data.createdBy == request.auth.uid
         && request.auth.uid in request.resource.data.assistantIds
         && request.resource.data.courseName is string
@@ -199,12 +205,17 @@ service cloud.firestore {
         && request.resource.data.groupName is string
         && request.resource.data.groupName.size() > 0;
 
-      allow update: if isAssistant()
-        && request.auth.uid in resource.data.assistantIds
-        && request.auth.uid in request.resource.data.assistantIds
-        && request.resource.data.createdBy == resource.data.createdBy;
+      // Aslab dapat mengelola kelas penuh; asisten dapat mensinkronkan UID-nya ke assistantIds.
+      allow update: if isAslab()
+        || (isAssistant()
+            && (
+              (request.auth.uid in resource.data.assistantIds && request.resource.data.createdBy == resource.data.createdBy)
+              || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assistantIds', 'updatedAt'])
+                  && request.auth.uid in request.resource.data.assistantIds)
+            ));
 
-      allow delete: if isAssistant() && request.auth.uid in resource.data.assistantIds;
+      // Hanya Aslab yang berwenang menghapus kelas.
+      allow delete: if isAslab();
     }
 
     function validSessionLab(data) {

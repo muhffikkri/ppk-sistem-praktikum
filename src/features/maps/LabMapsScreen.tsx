@@ -4,12 +4,12 @@
  * radius batas presensi, serta detail praktikum aktif & mendatang.
  */
 import { useEffect, useMemo, useRef } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import MapView, { Circle, Marker } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { colors, radius, shadow, spacing } from '../../theme/tokens';
-import { BackButton } from '../../shared/ui/BackButton';
 import { Banner } from '../../shared/ui/Banner';
 import { Button } from '../../shared/ui/Button';
 import { IconButton } from '../../shared/ui/IconButton';
@@ -113,7 +113,21 @@ export function LabMapsScreen({ navigation }: Props) {
   };
 
   const topBar = (
-    <BackButton label="Tutup peta" onPress={() => navigation.goBack()} />
+    <View style={styles.topBarRow}>
+      <Pressable
+        accessibilityLabel="Tutup peta"
+        accessibilityRole="button"
+        onPress={() => navigation.goBack()}
+        style={styles.backButtonCircle}
+      >
+        <Ionicons name="chevron-back" size={22} color={colors.ink} />
+      </Pressable>
+      <View style={styles.mapTitlePill}>
+        <Text variant="captionStrong" tone="ink">
+          Peta Laboratorium
+        </Text>
+      </View>
+    </View>
   );
 
   if (loading) {
@@ -284,6 +298,31 @@ const styles = StyleSheet.create({
     left: spacing.lg,
     right: spacing.lg,
     gap: spacing.sm,
+  },
+  topBarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  backButtonCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.panel,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...shadow.elevated,
+  },
+  mapTitlePill: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.full,
+    backgroundColor: colors.panel,
+    borderWidth: 1,
+    borderColor: colors.border,
+    ...shadow.elevated,
   },
   warningBanner: {
     backgroundColor: colors.dangerSoft,

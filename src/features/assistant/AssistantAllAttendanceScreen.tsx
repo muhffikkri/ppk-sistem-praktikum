@@ -28,7 +28,6 @@ import {
   type SessionAttendanceGroup,
 } from '../attendance/sessionAttendanceGroups';
 import { useAssistantSessionsViewModel } from '../../state';
-import { RootTopBar } from '../shell/RootTopBar';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'DockTabs'>;
 type Filter = 'all' | 'today' | 'week' | 'month';
@@ -59,7 +58,6 @@ export function AssistantAllAttendanceScreen({ navigation }: Props) {
   if (loading) {
     return (
       <Screen>
-        <RootTopBar />
         <SkeletonList variant="card" count={4} label="Memuat rekap presensi…" />
       </Screen>
     );
@@ -68,7 +66,6 @@ export function AssistantAllAttendanceScreen({ navigation }: Props) {
   if (error) {
     return (
       <Screen>
-        <RootTopBar />
         <ErrorState
           title="Gagal memuat rekap presensi"
           message={error}
@@ -103,7 +100,6 @@ export function AssistantAllAttendanceScreen({ navigation }: Props) {
       keyExtractor={(group) => group.session.id}
       header={
         <>
-          <RootTopBar />
           <Header
             title="Rekap"
             accent="presensi"

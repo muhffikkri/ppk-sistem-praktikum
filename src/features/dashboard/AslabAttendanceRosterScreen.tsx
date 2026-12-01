@@ -8,7 +8,6 @@ import {
   BackButton,
   EmptyState,
   ErrorState,
-  Header,
   ListRow,
   Screen,
   ScreenList,
@@ -56,7 +55,7 @@ export function AslabAttendanceRosterScreen({ route, navigation }: Props) {
   if (vm.loading && !data) {
     return (
       <Screen withDock={false}>
-        <BackButton onPress={() => navigation.goBack()} />
+        <BackButton title="Rekap Sesi" onPress={() => navigation.goBack()} />
         <SkeletonList label="Memuat rekap sesi…" />
       </Screen>
     );
@@ -65,7 +64,7 @@ export function AslabAttendanceRosterScreen({ route, navigation }: Props) {
   if (vm.error || !data) {
     return (
       <Screen withDock={false}>
-        <BackButton onPress={() => navigation.goBack()} />
+        <BackButton title="Rekap Sesi" onPress={() => navigation.goBack()} />
         <ErrorState
           title="Gagal memuat rekap sesi"
           message={vm.error ?? 'Rekap sesi tidak tersedia.'}
@@ -91,11 +90,10 @@ export function AslabAttendanceRosterScreen({ route, navigation }: Props) {
       }
       header={
         <>
-          <BackButton onPress={() => navigation.goBack()} />
-          <Header
-            title="Rekap sesi"
-            description={`${session.groupName} · ${session.courseName}`}
-          />
+          <BackButton title="Rekap Sesi" onPress={() => navigation.goBack()} />
+          <Text variant="bodyStrong" tone="ink">
+            {`${session.groupName} · ${session.courseName}`}
+          </Text>
           <Text variant="caption" tone="muted">
             {`${session.lab} · ${formatTimeRange(session.startsAt, session.endsAt)}`}
           </Text>

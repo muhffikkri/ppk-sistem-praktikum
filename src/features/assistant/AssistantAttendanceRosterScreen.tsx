@@ -20,7 +20,6 @@ import {
   BackButton,
   BadgeTone,
   SegmentedOption,
-  Header,
 } from '../../shared/ui';
 import { AttendanceRecordCard } from '../attendance/AttendanceRecordCard';
 import { AttendanceSummary } from '../attendance/AttendanceSummary';
@@ -94,7 +93,10 @@ export function AssistantAttendanceRosterScreen({ route, navigation }: Props) {
   if (!session) {
     return (
       <Screen withDock={false}>
-        <BackButton onPress={() => navigation.goBack()} />
+        <BackButton
+          title="Rekapitulasi Kehadiran"
+          onPress={() => navigation.goBack()}
+        />
         {loading && !error ? (
           <SkeletonList
             variant="row"
@@ -122,11 +124,9 @@ export function AssistantAttendanceRosterScreen({ route, navigation }: Props) {
       keyExtractor={(record: SessionRosterEntry) => record.studentId}
       header={
         <>
-          <BackButton onPress={() => navigation.goBack()} />
-
-          <Header
+          <BackButton
             title="Rekapitulasi Kehadiran"
-            description="Daftar Kehadiran"
+            onPress={() => navigation.goBack()}
           />
 
           {error ? (

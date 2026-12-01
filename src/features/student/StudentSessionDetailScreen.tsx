@@ -13,7 +13,6 @@ import {
   CardContent,
   EmptyState,
   LoadingState,
-  Header,
   Screen,
   spacing,
   Text,
@@ -43,7 +42,7 @@ export function StudentSessionDetailScreen({ route, navigation }: Props) {
   if (loading && !session) {
     return (
       <Screen withDock={false}>
-        <BackButton onPress={() => navigation.goBack()} />
+        <BackButton title="Detail Sesi" onPress={() => navigation.goBack()} />
         <LoadingState label="Memuat detail sesi…" />
       </Screen>
     );
@@ -52,7 +51,7 @@ export function StudentSessionDetailScreen({ route, navigation }: Props) {
   if (!session) {
     return (
       <Screen withDock={false}>
-        <BackButton onPress={() => navigation.goBack()} />
+        <BackButton title="Detail Sesi" onPress={() => navigation.goBack()} />
         <EmptyState
           title="Sesi tidak ditemukan"
           description="Sesi praktikum tidak tersedia atau telah dihapus."
@@ -69,10 +68,9 @@ export function StudentSessionDetailScreen({ route, navigation }: Props) {
 
   return (
     <Screen withDock={false}>
-      <BackButton onPress={() => navigation.goBack()} />
+      <BackButton title="Detail Sesi" onPress={() => navigation.goBack()} />
 
       <View style={styles.section}>
-        <Header title="Detail Sesi" description="Informasi Sesi" />
         {/* <SectionHeader title="Informasi Sesi" /> */}
         <Card interactive={false}>
           <CardContent>

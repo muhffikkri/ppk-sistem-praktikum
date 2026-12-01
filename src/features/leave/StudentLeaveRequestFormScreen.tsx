@@ -97,9 +97,9 @@ function LeaveRequestForm({ route, navigation }: FormProps) {
 
   return (
     <Screen>
-      <BackButton onPress={() => navigation.goBack()} />
+      <BackButton title="Ajukan Izin" onPress={() => navigation.goBack()} />
       <Header
-        title={session?.courseName ?? 'Ajukan izin'}
+        title={session?.courseName ?? 'Praktikum'}
         description={session?.groupName}
       />
       {loading ? <LoadingState label="Memuat sesi…" /> : null}

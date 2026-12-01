@@ -53,7 +53,7 @@ export function ProfileEditScreen({ navigation }: Props) {
 
   return (
     <Screen>
-      <BackButton onPress={() => navigation.goBack()} />
+      <BackButton title="Edit Profil" onPress={() => navigation.goBack()} />
 
       {errorMessage ? (
         <Banner

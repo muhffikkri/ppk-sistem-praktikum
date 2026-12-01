@@ -13,6 +13,8 @@ export type TextTone =
   | 'muted'
   | 'violet'
   | 'pink'
+  | 'lime'
+  | 'limeAccent'
   | 'onDark'
   | 'onDarkMuted'
   | 'success'
@@ -23,6 +25,8 @@ const toneColor: Record<TextTone, string> = {
   muted: colors.inkMuted,
   violet: colors.violet,
   pink: colors.pinkInk,
+  lime: colors.limeInk,
+  limeAccent: colors.lime,
   onDark: colors.onPrimary,
   onDarkMuted: colors.onInkMuted,
   success: colors.successInk,

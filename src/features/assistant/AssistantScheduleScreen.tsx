@@ -22,7 +22,6 @@ import {
 } from '../../shared/ui';
 import { useAssistantSessionsViewModel } from '../../state';
 import { useAssistantLeaveViewModel } from '../leave/useAssistantLeaveViewModel';
-import { RootTopBar } from '../shell/RootTopBar';
 import { formatSessionDate, formatTimeRange } from '../student/formatters';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'DockTabs'>;
@@ -174,7 +173,6 @@ export function AssistantScheduleScreen({ navigation }: Props) {
   if (loading) {
     return (
       <Screen>
-        <RootTopBar />
         <SkeletonList variant="card" count={4} label="Memuat jadwal…" />
       </Screen>
     );
@@ -183,7 +181,6 @@ export function AssistantScheduleScreen({ navigation }: Props) {
   if (error) {
     return (
       <Screen>
-        <RootTopBar />
         <ErrorState
           title="Gagal memuat jadwal"
           message={error}
@@ -226,9 +223,9 @@ export function AssistantScheduleScreen({ navigation }: Props) {
 
   return (
     <Screen>
-      <RootTopBar />
       <Header
         title="Jadwal"
+        accent="praktikum"
         description={`${sorted.length} sesi praktikum diampu`}
       />
 

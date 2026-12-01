@@ -174,7 +174,7 @@ export function AslabLabImportScreen({ navigation }: Props) {
 
   return (
     <Screen withDock={false}>
-      <BackButton onPress={() => navigation.goBack()} />
+      <BackButton title="Impor Data" onPress={() => navigation.goBack()} />
 
       <SectionHeader title="Tipe Impor" />
       <SegmentedControl<ImportEntityType>
