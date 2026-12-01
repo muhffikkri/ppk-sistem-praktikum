@@ -697,6 +697,101 @@ check(
 );
 await signOut(auth);
 
+// --- Siklus izin: batal oleh Praktikan, ajukan ulang, batas keputusan 1×24 jam ---
+const studentCancel = {
+  status: 'cancelled',
+  cancelledBy: 'student',
+  cancelledAt: new Date().toISOString(),
+};
+await resetLeaveFixtures();
+await adminDb.doc('leave_requests/s1_budi').set(leaveDoc('s1', 'pending'));
+await signInWithEmailAndPassword(auth, 'budi@rules.test', PASSWORD);
+check(
+  'praktikan membatalkan izin menunggu miliknya',
+  await attempt(() =>
+    updateDoc(doc(db, 'leave_requests', 's1_budi'), studentCancel),
+  ),
+  'allowed',
+);
+check(
+  'praktikan mengajukan ulang izin yang ia batalkan',
+  await attempt(() =>
+    setDoc(doc(db, 'leave_requests', 's1_budi'), leaveDoc('s1', 'pending')),
+  ),
+  'allowed',
+);
+check(
+  'pembatalan tidak boleh mengubah alasan',
+  await attempt(() =>
+    updateDoc(doc(db, 'leave_requests', 's1_budi'), {
+      ...studentCancel,
+      reason: 'Ganti alasan',
+    }),
+  ),
+  'denied',
+);
+await signOut(auth);
+
+await resetLeaveFixtures();
+await adminDb.doc('leave_requests/s1_budi').set(leaveDoc('s1', 'approved'));
+await signInWithEmailAndPassword(auth, 'budi@rules.test', PASSWORD);
+check(
+  'izin yang sudah disetujui tidak bisa dibatalkan praktikan',
+  await attempt(() =>
+    updateDoc(doc(db, 'leave_requests', 's1_budi'), studentCancel),
+  ),
+  'denied',
+);
+await signOut(auth);
+
+for (const [label, patch] of [
+  ['batal karena absen', { status: 'cancelled', cancelledBy: 'check_in' }],
+  ['kedaluwarsa', { status: 'expired' }],
+] as const) {
+  await resetLeaveFixtures();
+  await adminDb
+    .doc('leave_requests/s1_budi')
+    .set({ ...leaveDoc('s1', 'pending'), ...patch });
+  await signInWithEmailAndPassword(auth, 'budi@rules.test', PASSWORD);
+  check(
+    'izin ' + label + ' tidak bisa diajukan ulang',
+    await attempt(() =>
+      setDoc(doc(db, 'leave_requests', 's1_budi'), leaveDoc('s1', 'pending')),
+    ),
+    'denied',
+  );
+  await signOut(auth);
+}
+
+await resetLeaveFixtures();
+await adminDb
+  .doc('sessions/s-leave-old')
+  .set(
+    sessionDoc(
+      nowMs - 27 * 60 * minuteMs,
+      nowMs - 25 * 60 * minuteMs,
+      'closed',
+    ),
+  );
+await adminDb
+  .doc('leave_requests/s-leave-old_budi')
+  .set(leaveDoc('s-leave-old', 'pending'));
+await signInWithEmailAndPassword(auth, 'asisten@rules.test', PASSWORD);
+check(
+  'keputusan izin lewat 1×24 jam setelah sesi ditolak',
+  await attempt(() =>
+    updateDoc(doc(db, 'leave_requests', 's-leave-old_budi'), {
+      status: 'approved',
+      reviewedBy: 'asisten',
+      reviewedAt: new Date().toISOString(),
+      decisionNote: 'Terlambat',
+    }),
+  ),
+  'denied',
+);
+await signOut(auth);
+await adminDb.doc('sessions/s-leave-old').delete();
+
 // --- Scope asisten: hanya sesi yang dikelola yang boleh dibaca ---
 await resetLeaveFixtures();
 await adminDb.doc('attendance/s1_budi').set(attendanceStub);

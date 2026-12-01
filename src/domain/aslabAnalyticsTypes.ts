@@ -1,4 +1,5 @@
 /** Kontrak hasil agregasi presensi Aslab dari worker notifikasi. */
+import type { LeaveStatus } from './types';
 
 export type AslabAttendanceCounts = {
   ontime: number;
@@ -60,7 +61,7 @@ export type AslabRosterEntry = {
   checkedInAt: string | null;
   punctuality: 'ontime' | 'late' | null;
   minutesLate: number;
-  leaveStatus: 'pending' | 'approved' | 'rejected' | null;
+  leaveStatus: LeaveStatus | null;
   leaveReason: string | null;
 };
 

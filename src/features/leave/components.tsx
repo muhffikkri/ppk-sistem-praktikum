@@ -15,10 +15,12 @@ import {
 } from '../../shared/ui';
 import { colors, radius, typography } from '../../theme/tokens';
 
-export const leaveLabels = {
+export const leaveLabels: Record<LeaveRequest['status'], string> = {
   pending: 'Menunggu',
   approved: 'Diterima',
   rejected: 'Ditolak',
+  cancelled: 'Dibatalkan',
+  expired: 'Kedaluwarsa',
 };
 
 // Label manusia untuk kategori AI (model EDOM lokal).
@@ -38,6 +40,8 @@ const leaveTone: Record<LeaveRequest['status'], BadgeTone> = {
   pending: 'lavender',
   approved: 'success',
   rejected: 'danger',
+  cancelled: 'neutral',
+  expired: 'neutral',
 };
 
 export function AiResult({
@@ -72,7 +76,16 @@ export function AiResult({
   );
 }
 
-export function RequestCard({ item }: { item: LeaveRequest }) {
+export function RequestCard({
+  item,
+  onCancel,
+  cancelling = false,
+}: {
+  item: LeaveRequest;
+  /** Hanya untuk Praktikan pemilik izin yang masih menunggu. */
+  onCancel?: () => void;
+  cancelling?: boolean;
+}) {
   return (
     <Card>
       <CardContent>
@@ -96,7 +109,13 @@ export function RequestCard({ item }: { item: LeaveRequest }) {
         <Text variant="body" numberOfLines={4}>
           {item.reason}
         </Text>
-        <AiResult prediction={item.aiPrediction} />
+        {item.manual ? (
+          <Text variant="caption" tone="muted">
+            Izin manual dari Asprak
+          </Text>
+        ) : item.aiPrediction ? (
+          <AiResult prediction={item.aiPrediction} />
+        ) : null}
         {item.decisionNote ? (
           <Text variant="caption" tone="muted">
             Catatan asisten: {item.decisionNote}
@@ -106,6 +125,16 @@ export function RequestCard({ item }: { item: LeaveRequest }) {
           <Text variant="caption" tone="muted">
             Diperiksa: {formatDateTime(new Date(item.reviewedAt))}
           </Text>
+        ) : null}
+        {onCancel && item.status === 'pending' ? (
+          <Button
+            label="Batalkan izin"
+            variant="outline"
+            size="sm"
+            loading={cancelling}
+            disabled={cancelling}
+            onPress={onCancel}
+          />
         ) : null}
       </CardContent>
     </Card>

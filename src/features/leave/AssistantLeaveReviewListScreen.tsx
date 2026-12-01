@@ -16,8 +16,9 @@ import {
 import { ListFeedback, RequestCard, aiCategoryLabels } from './components';
 import { useAssistantLeaveViewModel } from './useAssistantLeaveViewModel';
 
-function aiPredictionLabel(prediction: AiClassificationResult): string {
-  if (prediction.status !== 'classified') return 'tidak tersedia';
+function aiPredictionLabel(prediction: AiClassificationResult | null): string {
+  if (!prediction || prediction.status !== 'classified')
+    return 'tidak tersedia';
 
   const label = aiCategoryLabels[prediction.category ?? ''] ?? 'Alasan Netral';
   const confidence =

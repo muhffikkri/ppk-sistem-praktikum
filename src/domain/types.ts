@@ -96,9 +96,13 @@ export type AttendanceRecord = {
   punctuality?: PunctualityStatus;
   /** Jumlah menit keterlambatan (0 jika tepat waktu). */
   minutesLate?: number;
+  /** Diabsenkan Asprak (bukan QR), dengan alasan wajib. */
+  manual?: boolean;
+  manualReason?: string;
 };
 
-export type LeaveStatus = 'pending' | 'approved' | 'rejected';
+export type LeaveStatus =
+  'pending' | 'approved' | 'rejected' | 'cancelled' | 'expired';
 
 export type FineStatus = 'unpaid' | 'paid' | 'waived';
 
@@ -143,12 +147,18 @@ export type LeaveRequest = {
   studentName: string;
   studentNim?: string;
   reason: string;
-  aiPrediction: AiClassificationResult;
+  /** null untuk izin manual Asprak. */
+  aiPrediction: AiClassificationResult | null;
   status: LeaveStatus;
   decisionNote: string | null;
   reviewedBy: string | null;
   reviewedAt: string | null; // ISO 8601 UTC
   createdAt: string; // ISO 8601 UTC
+  /** Dibuat Asprak langsung disetujui, tanpa klasifikasi AI. */
+  manual?: boolean;
+  cancelledBy?: 'student' | 'check_in';
+  cancelledAt?: string; // ISO 8601 UTC
+  expiredAt?: string; // ISO 8601 UTC
 };
 
 export type ActionFailureReason =
@@ -207,11 +217,9 @@ export type StudentAttendanceViewModel = {
   currentStudent: UserProfile | null;
   attendanceHistory: AttendanceRecord[];
   loading: boolean;
-  submittingSessionId: string | null;
   error: string | null;
   getSessionById: (sessionId: string) => Session | undefined;
   getAttendanceForSession: (sessionId: string) => AttendanceRecord | undefined;
-  checkIn: (sessionId: string) => Promise<AsyncActionResult>;
   reportError: (message: string | null) => void;
   retry: () => void;
 };
@@ -227,6 +235,8 @@ export type StudentLeaveViewModel = {
     session: Session;
     reason: string;
   }) => Promise<AsyncActionResult<LeaveRequest>>;
+  cancellingId: string | null;
+  cancelLeaveRequest: (leave: LeaveRequest) => Promise<AsyncActionResult>;
   retry: () => void;
 };
 

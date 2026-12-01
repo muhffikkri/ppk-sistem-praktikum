@@ -11,13 +11,11 @@ import React, {
 
 import {
   AttendanceRecord,
-  AsyncActionResult,
   PracticalClass,
   Session,
   StudentAttendanceViewModel,
 } from '../domain/types';
 import {
-  checkInStudent,
   subscribeStudentAttendance,
   subscribeStudentClasses,
   subscribeStudentSessions,
@@ -25,22 +23,11 @@ import {
 import { logServiceError } from '../services/firestore/serviceLog';
 import { useAuth } from './AuthContext';
 
-const forbidden = (): {
-  ok: false;
-  reason: string;
-  message: string;
-} => ({
-  ok: false,
-  reason: 'forbidden',
-  message: 'Aksi khusus praktikan.',
-});
-
 type StudentAction =
   | { type: 'SET_CLASSES'; classes: PracticalClass[] }
   | { type: 'SET_SESSIONS'; sessions: Session[] }
   | { type: 'SET_ATTENDANCE'; records: AttendanceRecord[] }
   | { type: 'SET_LOADING'; loading: boolean }
-  | { type: 'SET_SUBMITTING'; sessionId: string | null }
   | { type: 'SET_ERROR'; error: string | null }
   | { type: 'RESET' };
 
@@ -49,7 +36,6 @@ interface StudentAttendanceState {
   sessions: Session[];
   attendanceHistory: AttendanceRecord[];
   loading: boolean;
-  submittingSessionId: string | null;
   error: string | null;
 }
 
@@ -58,7 +44,6 @@ const initialState: StudentAttendanceState = {
   sessions: [],
   attendanceHistory: [],
   loading: true,
-  submittingSessionId: null,
   error: null,
 };
 
@@ -75,8 +60,6 @@ function studentReducer(
       return { ...state, attendanceHistory: action.records };
     case 'SET_LOADING':
       return { ...state, loading: action.loading };
-    case 'SET_SUBMITTING':
-      return { ...state, submittingSessionId: action.sessionId };
     case 'SET_ERROR':
       return { ...state, error: action.error };
     case 'RESET':
@@ -214,44 +197,6 @@ export function StudentAttendanceProvider({
     [attendanceBySession],
   );
 
-  const { submittingSessionId, attendanceHistory } = state;
-  const checkIn = useCallback(
-    async (sessionId: string): Promise<AsyncActionResult> => {
-      if (!enabled || !user) {
-        return forbidden();
-      }
-
-      if (submittingSessionId !== null) {
-        return {
-          ok: false,
-          reason: 'validation_error',
-          message: 'Presensi sedang diproses.',
-        };
-      }
-
-      const session = sessionsById.get(sessionId);
-      if (!session) {
-        return {
-          ok: false,
-          reason: 'session_not_found',
-          message: 'Sesi tidak ditemukan.',
-        };
-      }
-
-      dispatch({ type: 'SET_SUBMITTING', sessionId });
-      try {
-        return await checkInStudent({
-          session,
-          student: user,
-          existing: attendanceHistory,
-        });
-      } finally {
-        dispatch({ type: 'SET_SUBMITTING', sessionId: null });
-      }
-    },
-    [enabled, user, submittingSessionId, sessionsById, attendanceHistory],
-  );
-
   const reportError = useCallback((message: string | null) => {
     dispatch({ type: 'SET_ERROR', error: message });
   }, []);
@@ -269,11 +214,9 @@ export function StudentAttendanceProvider({
       currentStudent: enabled ? user : null,
       attendanceHistory: state.attendanceHistory,
       loading: state.loading,
-      submittingSessionId: state.submittingSessionId,
       error: state.error,
       getSessionById,
       getAttendanceForSession,
-      checkIn,
       reportError,
       retry,
     }),
@@ -283,7 +226,6 @@ export function StudentAttendanceProvider({
       user,
       getSessionById,
       getAttendanceForSession,
-      checkIn,
       reportError,
       retry,
     ],

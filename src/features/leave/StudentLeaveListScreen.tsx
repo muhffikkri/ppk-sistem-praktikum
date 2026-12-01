@@ -17,10 +17,7 @@ export function StudentLeaveListScreen({
   const vm = useStudentLeaveViewModel();
   return (
     <Screen>
-      <BackButton
-        title="Pengajuan Izin"
-        onPress={() => navigation.goBack()}
-      />
+      <BackButton title="Pengajuan Izin" onPress={() => navigation.goBack()} />
 
       <StudentLeaveSessionPicker
         onSelect={(sessionId) =>
@@ -41,7 +38,12 @@ export function StudentLeaveListScreen({
           />
         ) : null}
         {vm.leaveRequests.map((item) => (
-          <RequestCard key={item.id} item={item} />
+          <RequestCard
+            key={item.id}
+            item={item}
+            cancelling={vm.cancellingId === item.id}
+            onCancel={() => void vm.cancelLeaveRequest(item)}
+          />
         ))}
       </Stack>
     </Screen>
