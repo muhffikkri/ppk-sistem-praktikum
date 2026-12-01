@@ -65,6 +65,24 @@ export function AslabScheduleScreen({ navigation }: Props) {
           title="Jadwal"
           description="Sesi per lab, lengkap dengan Asprak dan peserta"
         />
+        <View style={styles.actionRow}>
+          <View style={styles.actionButton}>
+            <Button
+              label="Pola jadwal"
+              icon="add-outline"
+              onPress={() => navigation.navigate('SchedulePattern', {})}
+              accessibilityHint="Membuat sesi mingguan untuk satu kelas"
+            />
+          </View>
+          <View style={styles.actionButton}>
+            <Button
+              label="Kelola kelas"
+              variant="outline"
+              onPress={() => navigation.navigate('AssistantClassList')}
+              accessibilityHint="Mengelola kelas dan peserta praktikum"
+            />
+          </View>
+        </View>
         <SegmentedControl
           options={FILTER_OPTIONS}
           value={filter}
@@ -160,4 +178,6 @@ export function AslabScheduleScreen({ navigation }: Props) {
 
 const styles = StyleSheet.create({
   feed: { gap: spacing.xl },
+  actionRow: { flexDirection: 'row', gap: spacing.sm },
+  actionButton: { flex: 1 },
 });
