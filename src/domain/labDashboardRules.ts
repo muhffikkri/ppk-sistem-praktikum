@@ -364,7 +364,9 @@ export function buildLabDashboard({
       classes,
       sessionWithoutLabCount,
       expiredOpenCount,
-      missedCount: sessions.filter((s) => s.status === 'missed').length,
+      missedCount: sessions.filter(
+        (s) => s.status === 'missed' && !s.replacementSessionId,
+      ).length,
       overlapCount: countOverlaps(sessions),
     }),
     labs: rows,

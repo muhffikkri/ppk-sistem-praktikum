@@ -181,6 +181,11 @@ describe('buildLabDashboard (SRS-4.12, SRS-4.13)', () => {
           labId: 'l2',
           status: 'missed',
         }),
+        session('replaced', new Date(2026, 10, 23, 9), {
+          labId: 'l1',
+          status: 'missed',
+          replacementSessionId: 'x',
+        }),
         session('first', new Date(2026, 10, 26, 14), { labId: 'l2' }),
         session('second', new Date(2026, 10, 26, 15), { labId: 'l2' }),
       ],
