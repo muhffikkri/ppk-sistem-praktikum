@@ -51,7 +51,6 @@ const attendanceCol = collection(db, 'attendance');
 type LabSessionRoster = {
   participantIds: string[];
   assistantIds: string[];
-  toleranceMinutes: number;
   courseCode: string;
 };
 
