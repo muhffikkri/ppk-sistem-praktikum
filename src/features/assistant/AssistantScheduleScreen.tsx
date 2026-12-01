@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -6,14 +5,16 @@ import { StyleSheet, View } from 'react-native';
 import type { RootStackParamList } from '../../app/navigation';
 import { canManageLabMaster } from '../../domain/asprakScope';
 import type { Session } from '../../domain/types';
-import { colors, radius, spacing } from '../../theme/tokens';
+import { spacing } from '../../theme/tokens';
 import {
   Button,
   Card,
   EmptyState,
   ErrorState,
   Header,
+  IconButton,
   Screen,
+  SectionHeader,
   SegmentedControl,
   SkeletonList,
   StatusBadge,
@@ -51,17 +52,6 @@ const STATUS_TONE: Record<Session['status'], BadgeTone> = {
   missed: 'pink',
 };
 
-const GROUP_META: Record<
-  Session['status'],
-  { caption: string; countTone: BadgeTone }
-> = {
-  open: { caption: 'Presensi aktif', countTone: 'lavender' },
-  scheduled: { caption: 'Akan datang', countTone: 'lime' },
-  closed: { caption: 'Rekap tersedia', countTone: 'neutral' },
-  cancelled: { caption: 'Tidak dilaksanakan', countTone: 'danger' },
-  missed: { caption: 'Perlu sesi pengganti', countTone: 'pink' },
-};
-
 const CLOSED_PREVIEW = 2;
 
 type SessionCardProps = {
@@ -79,129 +69,47 @@ function SessionCard({
   pendingLeaveCount,
   onPress,
 }: SessionCardProps) {
-  const isDone = session.status === 'closed' ||
-    session.status === 'cancelled' ||
-    session.status === 'missed';
-  const isScheduled = session.status === 'scheduled';
-  const textTone = isDone ? 'muted' : 'ink';
+  const isDone = session.status !== 'open' && session.status !== 'scheduled';
+  const place = [session.groupName, session.lab ?? 'Lab belum ditentukan']
+    .filter(Boolean)
+    .join(' · ');
 
   return (
     <Card
       onPress={onPress}
       accessibilityHint="Membuka detail sesi"
-      style={[styles.card, isDone && styles.cardDone]}
+      style={styles.card}
     >
       <View style={styles.cardHeaderRow}>
         <Text
           variant="bodyStrong"
-          tone={textTone}
+          tone={isDone ? 'muted' : 'ink'}
           numberOfLines={2}
           style={styles.cardTitle}
         >
           {session.courseName}
         </Text>
-        <View style={styles.cardTrailing}>
-          <StatusBadge
-            label={STATUS_LABEL[session.status]}
-            tone={STATUS_TONE[session.status]}
-          />
-        </View>
+        <StatusBadge
+          label={STATUS_LABEL[session.status]}
+          tone={STATUS_TONE[session.status]}
+        />
       </View>
-
       {session.title ? (
-        <View
-          style={[
-            styles.moduleChip,
-            isScheduled && styles.moduleChipScheduled,
-          ]}
-        >
-          <Text
-            variant={isScheduled ? 'captionStrong' : 'caption'}
-            tone={isScheduled ? 'ink' : 'muted'}
-            numberOfLines={2}
-            style={isScheduled ? styles.scheduledText : undefined}
-          >
-            {session.title}
-          </Text>
-        </View>
+        <Text variant="caption" tone="muted" numberOfLines={1}>
+          {session.title}
+        </Text>
       ) : null}
-
-      <View style={styles.metaGroup}>
-        <View style={styles.metaRow}>
-          <Ionicons
-            name="people-outline"
-            size={14}
-            color={colors.inkSubtle}
-          />
-          <Text
-            variant="caption"
-            tone="muted"
-            numberOfLines={1}
-            style={styles.metaText}
-          >
-            {session.groupName}
-          </Text>
-        </View>
-        <View style={styles.metaRow}>
-          <Ionicons
-            name="time-outline"
-            size={14}
-            color={
-              isScheduled
-                ? colors.limeInk
-                : isDone
-                  ? colors.inkSubtle
-                  : colors.violet
-            }
-          />
-          <Text
-            variant={isScheduled ? 'captionStrong' : 'caption'}
-            tone={isScheduled ? 'ink' : 'muted'}
-            numberOfLines={1}
-            style={[
-              styles.metaText,
-              isScheduled && styles.scheduledText,
-            ]}
-          >
-            {`${formatSessionDate(session.startsAt)} · ${formatTimeRange(session.startsAt, session.endsAt)}`}
-          </Text>
-        </View>
-        <View style={styles.metaRow}>
-          <Ionicons
-            name="business-outline"
-            size={14}
-            color={colors.inkSubtle}
-          />
-          <Text
-            variant="caption"
-            tone="muted"
-            numberOfLines={1}
-            style={styles.metaText}
-          >
-            {session.lab ?? 'Lokasi laboratorium belum ditentukan'}
-          </Text>
-        </View>
-        <View style={styles.metaRow}>
-          <Ionicons
-            name="checkmark-done-outline"
-            size={14}
-            color={colors.inkSubtle}
-          />
-          <Text
-            variant="caption"
-            tone="muted"
-            numberOfLines={1}
-            style={styles.metaText}
-          >
-            {`Hadir ${presentCount}/${participantCount}`}
-          </Text>
-        </View>
-        {!isDone && pendingLeaveCount > 0 ? (
-          <Text variant="caption" tone="pink" numberOfLines={1}>
-            {`${pendingLeaveCount} pengajuan izin menunggu`}
-          </Text>
-        ) : null}
-      </View>
+      <Text variant="label" tone={isDone ? 'muted' : 'ink'} numberOfLines={1}>
+        {`${formatSessionDate(session.startsAt)} · ${formatTimeRange(session.startsAt, session.endsAt)}`}
+      </Text>
+      <Text variant="caption" tone="muted" numberOfLines={1}>
+        {`${place} · Hadir ${presentCount}/${participantCount}`}
+      </Text>
+      {!isDone && pendingLeaveCount > 0 ? (
+        <Text variant="captionStrong" tone="pink" numberOfLines={1}>
+          {`${pendingLeaveCount} izin menunggu diperiksa`}
+        </Text>
+      ) : null}
     </Card>
   );
 }
@@ -244,7 +152,6 @@ export function AssistantScheduleScreen({ navigation }: Props) {
   const groups = statuses
     .map((status) => ({
       status,
-      meta: GROUP_META[status],
       items: sorted.filter((session) => session.status === status),
     }))
     .filter((group) => group.items.length > 0);
@@ -270,11 +177,18 @@ export function AssistantScheduleScreen({ navigation }: Props) {
     <Screen>
       <Header
         title="Jadwal"
-        accent="praktikum"
         description={
           sorted.length === 0
-            ? 'Belum ada sesi praktikum diampu'
-            : `${sorted.length} sesi praktikum diampu`
+            ? 'Belum ada sesi yang diampu'
+            : `${sorted.length} sesi diampu`
+        }
+        trailing={
+          <IconButton
+            icon="calendar-outline"
+            variant="ghost"
+            accessibilityLabel="Buka kalender"
+            onPress={() => navigation.navigate('Calendar')}
+          />
         }
       />
 
@@ -283,8 +197,6 @@ export function AssistantScheduleScreen({ navigation }: Props) {
           <View style={styles.actionButton}>
             <Button
               label="Pola jadwal"
-              variant="primary"
-              size="sm"
               icon="add-outline"
               onPress={() => navigation.navigate('SchedulePattern', {})}
               accessibilityHint="Membuat sesi mingguan untuk satu kelas"
@@ -294,9 +206,7 @@ export function AssistantScheduleScreen({ navigation }: Props) {
         <View style={styles.actionButton}>
           <Button
             label={isAslab ? 'Kelola kelas' : 'Daftar kelas'}
-            variant="soft"
-            size="sm"
-            icon="people-outline"
+            variant="outline"
             onPress={() => navigation.navigate('AssistantClassList')}
             accessibilityHint={
               isAslab
@@ -306,14 +216,6 @@ export function AssistantScheduleScreen({ navigation }: Props) {
           />
         </View>
       </View>
-
-      <Button
-        label="Lihat kalender"
-        variant="outline"
-        icon="calendar-outline"
-        onPress={() => navigation.navigate('Calendar')}
-        accessibilityHint="Membuka kalender semua sesi yang diampu"
-      />
 
       <SegmentedControl
         options={FILTERS}
@@ -328,56 +230,41 @@ export function AssistantScheduleScreen({ navigation }: Props) {
           title={
             filter === 'all'
               ? 'Belum ada jadwal'
-              : `Belum ada sesi ${STATUS_LABEL[filter].toLowerCase()}`
+              : `Tidak ada sesi ${STATUS_LABEL[filter].toLowerCase()}`
           }
           description={
             filter === 'all'
               ? isAslab
-                ? 'Buat pola jadwal mingguan untuk kelas.'
-                : 'Jadwal kelasmu dibuat Aslab lewat pola mingguan.'
-              : 'Coba pilih filter status lain untuk melihat sesi lainnya.'
+                ? 'Buat pola mingguan untuk satu kelas'
+                : 'Jadwal dibuat Aslab lewat pola mingguan'
+              : 'Pilih status lain'
           }
           action={
             filter === 'all' && isAslab ? (
               <Button
                 label="Pola jadwal"
-                variant="primary"
                 onPress={() => navigation.navigate('SchedulePattern', {})}
+              />
+            ) : filter !== 'all' ? (
+              <Button
+                label="Tampilkan semua"
+                variant="outline"
+                onPress={() => setFilter('all')}
               />
             ) : undefined
           }
         />
       ) : (
-        groups.map(({ status, meta, items }) => {
+        groups.map(({ status, items }) => {
           const visible =
             status === 'closed' && !showAllClosed
               ? items.slice(0, CLOSED_PREVIEW)
               : items;
           return (
             <View key={status} style={styles.section}>
-              <View style={styles.sectionHeader}>
-                <View style={styles.sectionTitleGroup}>
-                  <Text
-                    variant="bodyStrong"
-                    tone={
-                      status === 'closed' ||
-                      status === 'cancelled' ||
-                      status === 'missed'
-                        ? 'muted'
-                        : 'ink'
-                    }
-                  >
-                    {STATUS_LABEL[status]}
-                  </Text>
-                  <StatusBadge
-                    label={String(items.length)}
-                    tone={meta.countTone}
-                  />
-                </View>
-                <Text variant="caption" tone="muted">
-                  {meta.caption}
-                </Text>
-              </View>
+              <SectionHeader
+                title={`${STATUS_LABEL[status]} · ${items.length}`}
+              />
 
               <View style={styles.list}>
                 {visible.map((session) => (
@@ -399,15 +286,10 @@ export function AssistantScheduleScreen({ navigation }: Props) {
                   label={
                     showAllClosed
                       ? 'Tampilkan lebih sedikit'
-                      : `Tampilkan ${items.length - CLOSED_PREVIEW} sesi tertutup lainnya`
+                      : `Tampilkan ${items.length - CLOSED_PREVIEW} lainnya`
                   }
-                  variant="soft"
+                  variant="outline"
                   size="sm"
-                  icon={
-                    showAllClosed
-                      ? 'chevron-up-outline'
-                      : 'chevron-down-outline'
-                  }
                   onPress={() => setShowAllClosed((value) => !value)}
                 />
               ) : null}
@@ -423,24 +305,8 @@ const styles = StyleSheet.create({
   actionRow: { flexDirection: 'row', gap: spacing.sm },
   actionButton: { flex: 1 },
   section: { gap: spacing.sm },
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-  },
-  sectionTitleGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
   list: { gap: spacing.sm },
-
-  card: {
-    gap: spacing.xs,
-    padding: spacing.md,
-  },
-  cardDone: { opacity: 0.85 },
+  card: { gap: spacing.xs },
   cardHeaderRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -448,23 +314,4 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   cardTitle: { flex: 1 },
-  moduleChip: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: spacing.xs,
-    paddingVertical: 2,
-    borderRadius: radius.sm,
-    backgroundColor: colors.surface,
-  },
-  moduleChipScheduled: {
-    backgroundColor: colors.limeSoft,
-    borderWidth: 1,
-    borderColor: colors.limeBorder,
-  },
-  scheduledText: {
-    color: colors.limeInk,
-  },
-  metaGroup: { gap: spacing.xs, marginTop: spacing.xs },
-  metaRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  metaText: { flexShrink: 1 },
-  cardTrailing: { flexShrink: 0 },
 });
