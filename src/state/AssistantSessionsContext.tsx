@@ -27,6 +27,7 @@ import {
   chunkIds,
   MAX_RULE_ACCESS_IN_VALUES,
 } from '../services/firestore/batching';
+import { canHaveAttendance } from '../domain/sessionWindow';
 import { db } from '../services/firebase';
 import { logServiceError } from '../services/firestore/serviceLog';
 import {
@@ -343,7 +344,11 @@ export const AssistantSessionsProvider = ({
 
   const sessionIds = user?.uid
     ? state.sessions
-        .filter((s) => (s.assistantIds ?? []).includes(user.uid))
+        .filter(
+          (s) =>
+            (s.assistantIds ?? []).includes(user.uid) &&
+            canHaveAttendance(s.status),
+        )
         .map((s) => s.id)
         .join(',')
     : '';
