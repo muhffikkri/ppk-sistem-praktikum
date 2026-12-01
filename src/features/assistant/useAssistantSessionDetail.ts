@@ -81,6 +81,8 @@ function statusHintFor(session: Session | undefined, nowMs: number): string {
       return 'Sesi sudah ditutup dan tidak bisa dibuka atau dibatalkan lagi.';
     case 'cancelled':
       return 'Sesi dibatalkan. Jadwal tetap terlihat oleh praktikan sebagai dibatalkan.';
+    case 'missed':
+      return 'Sesi tidak dibuka sampai jam selesai. Buat sesi pengganti untuk pertemuan ini.';
   }
 }
 

@@ -11,6 +11,7 @@ const STATUS_LABEL: Record<Session['status'], string> = {
   scheduled: 'Terjadwal',
   closed: 'Tertutup',
   cancelled: 'Dibatalkan',
+  missed: 'Terlewat',
 };
 
 type Props = {

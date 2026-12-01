@@ -48,12 +48,14 @@ const STATUS_LABEL = {
   scheduled: 'Terjadwal',
   closed: 'Tertutup',
   cancelled: 'Dibatalkan',
+  missed: 'Terlewat',
 } as const;
 const STATUS_TONE: Record<Session['status'], BadgeTone> = {
   open: 'violet',
   scheduled: 'lime',
   closed: 'neutral',
   cancelled: 'danger',
+  missed: 'pink',
 };
 
 function TimelineCard({

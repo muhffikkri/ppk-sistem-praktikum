@@ -1,7 +1,17 @@
-import { Session } from './types';
+import { Session, SessionStatus } from './types';
 
 export const CHECK_IN_EARLY_MS = 15 * 60_000;
-export const CHECK_IN_LATE_MS = 10 * 60_000;
+
+const FINISHED_STATUSES: ReadonlySet<SessionStatus> = new Set([
+  'closed',
+  'cancelled',
+  'missed',
+]);
+
+/** Sesi yang sudah selesai, dibatalkan, atau terlewat: tidak bisa diikuti lagi. */
+export function isFinishedSession(session: Pick<Session, 'status'>): boolean {
+  return FINISHED_STATUSES.has(session.status);
+}
 
 export type SessionTransitionResult =
   | { ok: true; updatedSession: Session }
@@ -42,7 +52,7 @@ const startMs = (session: Session) =>
 const endMs = (session: Session) =>
   session.endsAtMs ?? Date.parse(session.endsAt);
 
-/** Presensi: 15 menit sebelum mulai sampai 10 menit setelah selesai. */
+/** Presensi: 15 menit sebelum mulai sampai jam selesai (asumsi 23). */
 export function isWithinCheckInWindow(
   session: Session,
   nowMs: number = Date.now(),
@@ -53,7 +63,7 @@ export function isWithinCheckInWindow(
     Number.isFinite(start) &&
     Number.isFinite(end) &&
     nowMs >= start - CHECK_IN_EARLY_MS &&
-    nowMs <= end + CHECK_IN_LATE_MS
+    nowMs <= end
   );
 }
 

@@ -34,7 +34,13 @@ export type PracticalClass = {
 
 export type DemoRole = UserRole;
 
-export type SessionStatus = 'scheduled' | 'open' | 'closed' | 'cancelled';
+export type SessionStatus =
+  | 'scheduled'
+  | 'open'
+  | 'closed'
+  | 'cancelled'
+  /** Tidak dibuka sampai jam selesai; boleh dibuatkan sesi pengganti. */
+  | 'missed';
 
 export type Session = {
   id: string;
