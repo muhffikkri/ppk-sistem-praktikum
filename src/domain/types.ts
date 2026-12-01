@@ -207,11 +207,9 @@ export type StudentAttendanceViewModel = {
   currentStudent: UserProfile | null;
   attendanceHistory: AttendanceRecord[];
   loading: boolean;
-  submittingSessionId: string | null;
   error: string | null;
   getSessionById: (sessionId: string) => Session | undefined;
   getAttendanceForSession: (sessionId: string) => AttendanceRecord | undefined;
-  checkIn: (sessionId: string) => Promise<AsyncActionResult>;
   reportError: (message: string | null) => void;
   retry: () => void;
 };
