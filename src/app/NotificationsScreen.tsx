@@ -19,13 +19,14 @@ import {
   SectionHeader,
   spacing,
 } from '../shared/ui';
-import { useNotificationInbox } from '../state';
+import { useAuth, useNotificationInbox } from '../state';
 import type { RootStackParamList } from './navigation';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Notifications'>;
 
 export function NotificationsScreen({ navigation }: Props) {
   const permission = usePermissionContext();
+  const { user } = useAuth();
   const {
     notifications,
     unreadCount,
@@ -38,8 +39,13 @@ export function NotificationsScreen({ navigation }: Props) {
 
   const open = (notification: InboxNotification) => {
     void markRead(notification.id);
-    const route = notificationRoute(notification);
+    const route = notificationRoute(
+      notification,
+      user?.role === 'student' ? 'student' : 'staff',
+    );
     if (!route) return;
+    // Halaman yang tidak terdaftar untuk peran ini tidak bisa dibuka.
+    if (!navigation.getState().routeNames.includes(route.screen)) return;
     if ('fineId' in route) {
       navigation.navigate('StudentFineDetail', { fineId: route.fineId });
     } else if ('sessionId' in route) {

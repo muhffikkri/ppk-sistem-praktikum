@@ -112,3 +112,22 @@ test('dot pintasan hanya menyala untuk notifikasi belum dibaca dari jenis terkai
     true,
   );
 });
+
+test('notifikasi staf membuka halaman Asprak, notifikasi Praktikan tidak', () => {
+  assert.deepEqual(
+    notificationRoute({ type: 'leave_submitted', leaveId: 'l1' }, 'staff'),
+    { screen: 'AssistantLeaveReviewList' },
+  );
+  assert.deepEqual(
+    notificationRoute({ type: 'session_cancelled', sessionId: 's1' }, 'staff'),
+    { screen: 'AssistantSessionDetail', sessionId: 's1' },
+  );
+  assert.equal(
+    notificationRoute({ type: 'fine_issued', fineId: 'f1' }, 'staff'),
+    null,
+  );
+  assert.deepEqual(
+    notificationRoute({ type: 'attendance_manual', sessionId: 's1' }),
+    { screen: 'StudentSessionDetail', sessionId: 's1' },
+  );
+});
