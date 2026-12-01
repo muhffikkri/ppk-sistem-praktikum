@@ -25,6 +25,8 @@ export type PracticalClass = {
   labId?: string;
   assistantIds: string[];
   participantIds: string[];
+  /** Toleransi keterlambatan kelas, 0–30 menit; disalin ke sesi saat dibuka. */
+  toleranceMinutes: number;
   createdBy: string;
   createdAt: string; // ISO 8601 UTC
   updatedAt: string; // ISO 8601 UTC
@@ -181,6 +183,7 @@ export type ClassInput = {
   courseName: string;
   groupName: string;
   assistantIds?: string[];
+  toleranceMinutes: number;
 };
 
 export type SessionInput = {

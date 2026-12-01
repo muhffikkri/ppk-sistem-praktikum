@@ -5,6 +5,11 @@ import { StyleSheet, View } from 'react-native';
 import type { RootStackParamList } from '../../app/navigation';
 import { canManageLabMaster } from '../../domain/asprakScope';
 import {
+  DEFAULT_TOLERANCE_MINUTES,
+  MAX_TOLERANCE_MINUTES,
+  parseToleranceInput,
+} from '../../domain/lateToleranceRules';
+import {
   loadAssignableUsers,
   type AssignableUser,
 } from '../../services/firestore/labDistributionService';
@@ -55,6 +60,9 @@ export function AssistantClassFormScreen({ route, navigation }: Props) {
   const [courseCode, setCourseCode] = useState(existing?.courseCode ?? '');
   const [courseName, setCourseName] = useState(existing?.courseName ?? '');
   const [groupName, setGroupName] = useState(existing?.groupName ?? '');
+  const [tolerance, setTolerance] = useState(
+    String(existing?.toleranceMinutes ?? DEFAULT_TOLERANCE_MINUTES),
+  );
   const [assistantsDirectory, setAssistantsDirectory] = useState<
     AssignableUser[]
   >([]);
@@ -99,6 +107,11 @@ export function AssistantClassFormScreen({ route, navigation }: Props) {
 
   const missing = (value: string) =>
     showErrors && !value.trim() ? 'Wajib diisi' : undefined;
+  const toleranceMinutes = parseToleranceInput(tolerance);
+  const toleranceError =
+    showErrors && toleranceMinutes === null
+      ? `Isi 0–${MAX_TOLERANCE_MINUTES} menit`
+      : undefined;
 
   const asprakSearchTerm = asprakQuery.trim().toLowerCase();
   const asprakMatches =
@@ -131,7 +144,12 @@ export function AssistantClassFormScreen({ route, navigation }: Props) {
 
   const handleSubmit = async () => {
     setError(null);
-    if (!courseCode.trim() || !courseName.trim() || !groupName.trim()) {
+    if (
+      !courseCode.trim() ||
+      !courseName.trim() ||
+      !groupName.trim() ||
+      toleranceMinutes === null
+    ) {
       setShowErrors(true);
       return;
     }
@@ -140,6 +158,7 @@ export function AssistantClassFormScreen({ route, navigation }: Props) {
       courseName: courseName.trim(),
       groupName: groupName.trim(),
       assistantIds: selectedAsprakIds,
+      toleranceMinutes,
     };
     setSubmitting(true);
     try {
@@ -222,6 +241,15 @@ export function AssistantClassFormScreen({ route, navigation }: Props) {
           placeholder="Mis. Kelas A"
           editable={!readOnly}
           error={missing(groupName)}
+        />
+        <TextField
+          label="Toleransi keterlambatan (menit)"
+          value={tolerance}
+          onChangeText={setTolerance}
+          keyboardType="number-pad"
+          hint={`0–${MAX_TOLERANCE_MINUTES} menit setelah jadwal atau sesi dibuka, mana yang lebih akhir. Berlaku untuk sesi yang belum dibuka.`}
+          editable={!readOnly}
+          error={toleranceError}
         />
       </View>
 

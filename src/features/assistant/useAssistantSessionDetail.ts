@@ -5,6 +5,10 @@ import {
   buildSessionRosterRecap,
   type SessionRecapResult,
 } from '../../domain/sessionRecapRules';
+import {
+  DEFAULT_TOLERANCE_MINUTES,
+  effectiveToleranceMinutes,
+} from '../../domain/lateToleranceRules';
 import { CHECK_IN_EARLY_MS, isWithinOpenWindow } from '../../domain/sessionRules';
 import type { AttendanceRecord, Session } from '../../domain/types';
 import { useMinuteClock } from '../../shared/time/useMinuteClock';
@@ -26,6 +30,8 @@ export type AssistantSessionDetailViewModel = {
   session: Session | undefined;
   attendees: AttendanceRecord[];
   recap: SessionRecapResult;
+  /** Toleransi kelas sebelum sesi dibuka, salinan di sesi setelahnya. */
+  toleranceMinutes: number;
   canOpen: boolean;
   canClose: boolean;
   canEdit: boolean;
@@ -113,12 +119,20 @@ function toFeedback(
  * filter izin per sesi dan pembangunan rekap dilakukan di sini saja.
  */
 export function useSessionRosterRecap(sessionId: string) {
-  const { getSessionById, getAttendanceForSession } =
+  const { getSessionById, getAttendanceForSession, getClassById } =
     useAssistantSessionsViewModel();
   const { leaveRequests } = useAssistantLeaveViewModel();
 
   const session = getSessionById(sessionId);
   const attendees = getAttendanceForSession(sessionId);
+  const toleranceMinutes = session
+    ? effectiveToleranceMinutes(
+        session,
+        session.classId
+          ? getClassById(session.classId)?.toleranceMinutes
+          : undefined,
+      )
+    : DEFAULT_TOLERANCE_MINUTES;
 
   const recap = useMemo(
     () =>
@@ -127,19 +141,21 @@ export function useSessionRosterRecap(sessionId: string) {
         attendees,
         leaves: leaveRequests.filter((l) => l.sessionId === sessionId),
         sessionStartsAt: session?.startsAt,
-        toleranceMinutes: session?.toleranceMinutes,
+        sessionOpenedAt: session?.openedAt,
+        toleranceMinutes,
       }),
     [
       session?.participantIds,
       session?.startsAt,
-      session?.toleranceMinutes,
+      session?.openedAt,
+      toleranceMinutes,
       attendees,
       leaveRequests,
       sessionId,
     ],
   );
 
-  return { session, attendees, recap };
+  return { session, attendees, recap, toleranceMinutes };
 }
 
 /**
@@ -151,7 +167,8 @@ export function useAssistantSessionDetail(
   sessionId: string,
 ): AssistantSessionDetailViewModel {
   const viewModel = useAssistantSessionsViewModel();
-  const { session, attendees, recap } = useSessionRosterRecap(sessionId);
+  const { session, attendees, recap, toleranceMinutes } =
+    useSessionRosterRecap(sessionId);
   const [lastAction, setLastAction] = useState<LastAction | null>(null);
   const now = useMinuteClock();
 
@@ -198,6 +215,7 @@ export function useAssistantSessionDetail(
     session,
     attendees,
     recap,
+    toleranceMinutes,
     canOpen,
     canClose: session?.status === 'open',
     canEdit: isScheduled,

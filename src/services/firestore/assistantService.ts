@@ -17,7 +17,7 @@ import { auth, db } from '../firebase';
 import { openSessionOnServer } from '../sessionServer/openSession';
 import { callServerAction } from '../sessionServer/serverAction';
 import { chunkIds, groupBySession } from './batching';
-import { normalizeAttendanceRecord } from './normalize';
+import { normalizeAttendanceRecord, normalizePracticalClass } from './normalize';
 import { logServiceError, logServiceEvent, summarizeIds } from './serviceLog';
 import { validateSessionTimeBlock } from '../../domain/sessionTimeRules';
 import {
@@ -31,7 +31,6 @@ import {
   queueSlotChanges,
 } from './labSlotService';
 import { cancelSessionRule, closeSessionRule } from '../../domain/sessionRules';
-import { DEFAULT_TOLERANCE_MINUTES } from '../../domain/lateToleranceRules';
 import {
   PracticalClass,
   Session,
@@ -52,7 +51,6 @@ const attendanceCol = collection(db, 'attendance');
 type LabSessionRoster = {
   participantIds: string[];
   assistantIds: string[];
-  toleranceMinutes: number;
   courseCode: string;
 };
 
@@ -175,6 +173,7 @@ export async function createClass(
       groupName,
       assistantIds: Array.from(assistantUids),
       participantIds: [],
+      toleranceMinutes: input.toleranceMinutes,
       createdBy: actorUid,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -195,6 +194,7 @@ export async function updateClass(
       courseCode: input.courseCode,
       courseName: input.courseName,
       groupName: input.groupName,
+      toleranceMinutes: input.toleranceMinutes,
       updatedAt: new Date().toISOString(),
     };
     if (input.assistantIds) {
@@ -265,7 +265,7 @@ export async function addParticipantByEmail(
       };
     }
 
-    const classData = classSnap.data() as PracticalClass;
+    const classData = normalizePracticalClass(classSnap.id, classSnap.data());
 
     // Resolusi email dilakukan server: klien asisten tidak boleh query users.
     let studentUid: string | undefined;
@@ -342,7 +342,7 @@ export async function removeParticipant(
       };
     }
     const updatedParticipantIds = (
-      (classSnap.data() as PracticalClass).participantIds || []
+      normalizePracticalClass(classSnap.id, classSnap.data()).participantIds
     ).filter((id: string) => id !== studentUid);
     // Sync participantIds ke kelas & semua sesinya secara atomik.
     const sessionsSnap = await getDocs(
@@ -440,7 +440,7 @@ export async function createSession(
       };
     }
 
-    const classData = classSnap.data() as Partial<PracticalClass>;
+    const classData = normalizePracticalClass(classSnap.id, classSnap.data());
     const classAssistantIds = classData.assistantIds ?? [];
     const roster = input.labId
       ? await loadLabSessionRoster(input.labId, input.classId)
@@ -454,7 +454,6 @@ export async function createSession(
       assistantIds:
         roster?.assistantIds ??
         (classAssistantIds.length > 0 ? classAssistantIds : [actorUid]),
-      toleranceMinutes: roster?.toleranceMinutes ?? DEFAULT_TOLERANCE_MINUTES,
       startsAt: starts.toISOString(),
       endsAt: ends.toISOString(),
       startsAtMs: starts.getTime(),
@@ -533,7 +532,7 @@ export async function updateSession(
         message: 'Kelas tujuan tidak ditemukan',
       };
     }
-    const classData = classSnap.data() as Partial<PracticalClass>;
+    const classData = normalizePracticalClass(classSnap.id, classSnap.data());
     const sameClass = snap.data()?.classId === input.classId;
     const sameLab = (snap.data()?.labId ?? '') === (input.labId ?? '');
     const roster =
@@ -562,10 +561,6 @@ export async function updateSession(
         roster?.participantIds ?? classData.participantIds ?? [];
       payload.assistantIds =
         roster?.assistantIds ?? classData.assistantIds ?? [];
-    }
-    if (!sameLab) {
-      payload.toleranceMinutes =
-        roster?.toleranceMinutes ?? DEFAULT_TOLERANCE_MINUTES;
     }
 
     const previousSlots = slotIdsFor(slotWindowOf(snap.data()));
@@ -711,7 +706,7 @@ export function subscribeClasses(
       ownQuery,
       (snap: any) => {
         const classes = snap.docs.map(
-          (d: any) => ({ id: d.id, ...d.data() }) as PracticalClass,
+          (d: any) => normalizePracticalClass(d.id, d.data()),
         );
         onClasses(classes);
       },
@@ -748,7 +743,7 @@ export function subscribeClasses(
         buckets.set(
           'own',
           snap.docs.map(
-            (d: any) => ({ id: d.id, ...d.data() }) as PracticalClass,
+            (d: any) => normalizePracticalClass(d.id, d.data()),
           ),
         );
         emitMerged();
@@ -775,7 +770,7 @@ export function subscribeClasses(
           buckets.set(
             key,
             snap.docs.map(
-              (d: any) => ({ id: d.id, ...d.data() }) as PracticalClass,
+              (d: any) => normalizePracticalClass(d.id, d.data()),
             ),
           );
           emitMerged();

@@ -1259,21 +1259,19 @@ const newSession = {
   createdBy: 'asisten',
 };
 check(
-  'tolak snapshot toleransi yang berbeda dari lab saat membuat sesi',
+  'tolak toleransi dari klien saat membuat sesi (disalin worker dari kelas)',
   await attempt(() =>
-    setDoc(newSessionRef, { ...newSession, toleranceMinutes: 15 }),
+    setDoc(newSessionRef, { ...newSession, toleranceMinutes: 0 }),
   ),
   'denied',
 );
 check(
-  'membuat sesi dengan toleransi nol dari lab',
-  await attempt(() =>
-    setDoc(newSessionRef, { ...newSession, toleranceMinutes: 0 }),
-  ),
+  'membuat sesi tanpa toleransi meski lab punya toleransi lama',
+  await attempt(() => setDoc(newSessionRef, newSession)),
   'allowed',
 );
 check(
-  'tolak edit toleransi sesi untuk lab yang sama',
+  'tolak edit toleransi sesi dari klien',
   await attempt(() => updateDoc(newSessionRef, { toleranceMinutes: 15 })),
   'denied',
 );
@@ -1378,7 +1376,6 @@ const slotSession = (id: string, fromHour: number, toHour: number) => ({
   ref: doc(db, 'sessions', id),
   data: {
     ...newSession,
-    toleranceMinutes: 0,
     startsAt: new Date(slotBase + fromHour * HOUR).toISOString(),
     endsAt: new Date(slotBase + toHour * HOUR).toISOString(),
     startsAtMs: slotBase + fromHour * HOUR,
@@ -1718,6 +1715,27 @@ check(
     updateDoc(doc(db, 'classes', 'kelas-baru'), {
       assistantIds: ['aslabA', 'asisten', 'asistenB', 'stranger'],
     }),
+  ),
+  'denied',
+);
+check(
+  'aslab mengatur toleransi kelas 30 menit',
+  await attempt(() =>
+    updateDoc(doc(db, 'classes', 'kelas-baru'), { toleranceMinutes: 30 }),
+  ),
+  'allowed',
+);
+check(
+  'aslab mengatur toleransi kelas di atas 30 menit ditolak',
+  await attempt(() =>
+    updateDoc(doc(db, 'classes', 'kelas-baru'), { toleranceMinutes: 31 }),
+  ),
+  'denied',
+);
+check(
+  'aslab mengatur toleransi kelas pecahan ditolak',
+  await attempt(() =>
+    updateDoc(doc(db, 'classes', 'kelas-baru'), { toleranceMinutes: 7.5 }),
   ),
   'denied',
 );

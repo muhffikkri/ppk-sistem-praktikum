@@ -83,6 +83,7 @@ export function buildSessionRosterRecap(params: {
   leaves: LeaveRequest[];
   studentNamesById?: Record<string, string>;
   sessionStartsAt?: string;
+  sessionOpenedAt?: string | null;
   toleranceMinutes?: number;
 }): SessionRecapResult {
   const {
@@ -91,6 +92,7 @@ export function buildSessionRosterRecap(params: {
     leaves,
     studentNamesById = {},
     sessionStartsAt,
+    sessionOpenedAt = null,
     toleranceMinutes = DEFAULT_TOLERANCE_MINUTES,
   } = params;
 
@@ -116,7 +118,11 @@ export function buildSessionRosterRecap(params: {
 
     if (status === 'present' && attendee?.checkedInAt && sessionStartsAt) {
       const punctualityEval = evaluateAttendancePunctuality(
-        { startsAt: sessionStartsAt, toleranceMinutes },
+        {
+          startsAt: sessionStartsAt,
+          openedAt: sessionOpenedAt,
+          toleranceMinutes,
+        },
         attendee.checkedInAt,
       );
       punctuality = punctualityEval.status;

@@ -29,6 +29,7 @@ export function AssistantSessionDetailScreen({ route, navigation }: Props) {
   const {
     session,
     recap,
+    toleranceMinutes,
     canOpen,
     canClose,
     canEdit,
@@ -123,7 +124,7 @@ export function AssistantSessionDetailScreen({ route, navigation }: Props) {
         />
         <InfoRow
           label="Toleransi"
-          value={`${session.toleranceMinutes ?? 15} menit`}
+          value={`${toleranceMinutes} menit`}
         />
         {session.openedAt ? (
           <InfoRow label="Dibuka" value={formatClock(session.openedAt)} />

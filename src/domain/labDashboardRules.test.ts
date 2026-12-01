@@ -61,6 +61,7 @@ function cls(
     groupName: id,
     assistantIds: [],
     participantIds,
+    toleranceMinutes: 15,
     createdBy: 'asprak',
     createdAt: '',
     updatedAt: '',
