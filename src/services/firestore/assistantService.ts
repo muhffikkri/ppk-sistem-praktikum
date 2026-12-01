@@ -491,11 +491,6 @@ export async function createSession(
     const slotFailure = await commitWithSlots(batch, slotIds, sessionRef.id);
     if (slotFailure) return slotFailure as AsyncActionResult<string>;
 
-    // Update kelas dengan sessionId baru (opsional: bisa ditambahkan ke classes.sessions list)
-    await updateDoc(classDoc, {
-      updatedAt: new Date().toISOString(),
-    });
-
     return { ok: true, data: sessionRef.id };
   } catch (e) {
     return toFailure(e, 'createSession');

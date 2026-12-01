@@ -196,23 +196,26 @@ service cloud.firestore {
         || (isStudent() && request.auth.uid in resource.data.participantIds)
         || isLabManagerForCourse(resource.data.get('courseCode', null));
 
+      // assistantIds = Aslab pengelola + maksimal 2 Asprak per kelas.
+      function validClassAssistants(data) {
+        return data.assistantIds is list
+          && data.assistantIds.size() > 0
+          && data.assistantIds.size() <= 3;
+      }
+
       // Hanya Aslab yang berwenang membuat kelas praktikum baru.
       allow create: if isAslab()
         && request.resource.data.createdBy == request.auth.uid
         && request.auth.uid in request.resource.data.assistantIds
+        && validClassAssistants(request.resource.data)
         && request.resource.data.courseName is string
         && request.resource.data.courseName.size() > 0
         && request.resource.data.groupName is string
         && request.resource.data.groupName.size() > 0;
 
-      // Aslab dapat mengelola kelas penuh; asisten dapat mensinkronkan UID-nya ke assistantIds.
+      // Hanya Aslab yang menentukan Asprak dan peserta kelas.
       allow update: if isAslab()
-        || (isAssistant()
-            && (
-              (request.auth.uid in resource.data.assistantIds && request.resource.data.createdBy == resource.data.createdBy)
-              || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assistantIds', 'updatedAt'])
-                  && request.auth.uid in request.resource.data.assistantIds)
-            ));
+        && validClassAssistants(request.resource.data);
 
       // Hanya Aslab yang berwenang menghapus kelas.
       allow delete: if isAslab();

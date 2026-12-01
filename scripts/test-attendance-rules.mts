@@ -1511,6 +1511,95 @@ check(
 );
 await signOut(auth);
 
+// --- Kelas: hanya Aslab yang mengelola; maksimal 2 Asprak + Aslab pembuat ---
+const newClass = (assistantIds: string[]) => ({
+  courseCode: 'MK-A',
+  courseName: 'Praktikum',
+  groupName: 'A9',
+  assistantIds,
+  participantIds: [],
+  createdBy: 'aslabA',
+  createdAt: new Date().toISOString(),
+  updatedAt: new Date().toISOString(),
+});
+
+await signInWithEmailAndPassword(auth, 'asistenB@rules.test', PASSWORD);
+check(
+  'asprak menambahkan dirinya ke kelas lain ditolak',
+  await attempt(() =>
+    updateDoc(doc(db, 'classes', 'c1'), {
+      assistantIds: ['asisten', 'asistenB'],
+      updatedAt: new Date().toISOString(),
+    }),
+  ),
+  'denied',
+);
+await signOut(auth);
+
+await signInWithEmailAndPassword(auth, 'asisten@rules.test', PASSWORD);
+check(
+  'asprak mengubah peserta kelasnya sendiri ditolak',
+  await attempt(() =>
+    updateDoc(doc(db, 'classes', 'c1'), {
+      participantIds: ['budi', 'stranger'],
+      updatedAt: new Date().toISOString(),
+    }),
+  ),
+  'denied',
+);
+check(
+  'asprak menambah asprak lain ke kelasnya ditolak',
+  await attempt(() =>
+    updateDoc(doc(db, 'classes', 'c1'), {
+      assistantIds: ['asisten', 'asistenB'],
+    }),
+  ),
+  'denied',
+);
+await signOut(auth);
+
+await signInWithEmailAndPassword(auth, 'aslabA@rules.test', PASSWORD);
+check(
+  'aslab membuat kelas dengan 2 asprak',
+  await attempt(() =>
+    setDoc(
+      doc(db, 'classes', 'kelas-baru'),
+      newClass(['aslabA', 'asisten', 'asistenB']),
+    ),
+  ),
+  'allowed',
+);
+check(
+  'aslab membuat kelas dengan lebih dari 2 asprak ditolak',
+  await attempt(() =>
+    setDoc(
+      doc(db, 'classes', 'kelas-penuh'),
+      newClass(['aslabA', 'asisten', 'asistenB', 'stranger']),
+    ),
+  ),
+  'denied',
+);
+check(
+  'aslab mengganti asprak kelas',
+  await attempt(() =>
+    updateDoc(doc(db, 'classes', 'kelas-baru'), {
+      assistantIds: ['aslabA', 'asisten'],
+      updatedAt: new Date().toISOString(),
+    }),
+  ),
+  'allowed',
+);
+check(
+  'aslab mengisi kelas dengan lebih dari 2 asprak ditolak',
+  await attempt(() =>
+    updateDoc(doc(db, 'classes', 'kelas-baru'), {
+      assistantIds: ['aslabA', 'asisten', 'asistenB', 'stranger'],
+    }),
+  ),
+  'denied',
+);
+await signOut(auth);
+
 console.log(
   failures ? `\n❌ ${failures} kasus gagal.` : '\n✅ Semua kasus lolos.',
 );
