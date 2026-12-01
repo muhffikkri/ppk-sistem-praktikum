@@ -31,33 +31,31 @@ Praktikan diambil dari daftar kelas GASAL 2026/2027. Acuan aturannya ada di
 
 ## 1. Akun
 
-Email: `<nama>@kampus.ac.id`.
-
 | Peran | Email | Nama | Kelas | Catatan uji |
 | --- | --- | --- | --- | --- |
-| Aslab | gege | Gege | ikut mengajar E2, B1, C1 | admin semua alur |
-| Asprak | izzat | Muhammad Izzat Fauzan Putra Arya | E2 | |
-| Asprak | firdaus | Muhammad Firdaus Argifari | E2 | |
-| Asprak | dzaki | Dzaki Fathul 'Alim Cahyo | B1 | buka sesi B1 P3 |
-| Asprak | rivaldi | An Al Rivaldi | B1 | |
-| Asprak | rofad | Muhammad Rofad Hamdani | C1 | sesi C1 P2 sedang terbuka |
-| Asprak | fahri | Muhammad Fahri | C1 | |
-| Praktikan | ummu | Ummu Diana Maghfiroh · 24060125140203 · E | E2 | denda belum dibayar |
-| Praktikan | anis | Anis Luthfi Abdul Aziz · 24060125130087 · E | E2 | denda sudah dibayar |
-| Praktikan | athallah | Athallah Muhammad Pasya · 24060125140156 · E | E2 | absen manual, izin disetujui |
-| Praktikan | bagus | Bagus Jatmiko · 24060125140229 · E | E2 | alpa, denda dibebaskan, izin menunggu |
-| Praktikan | adjie | Adjie Akbar Paizal · 24060125120019 · E | E2 | izin ditolak |
-| Praktikan | sheren | Sheren Gracia Ibrena Ketaren · 24060125130105 · B | B1 | selalu tepat waktu |
-| Praktikan | alfian | Alfian Helmy · 24060125130116 · B | B1 | denda belum dibayar |
-| Praktikan | rifa | Rifa Safiya · 24060125140132 · B | B1 | izin ditolak |
-| Praktikan | zaki | Muhammad Zaki Najwa · 24060125130060 · B | B1 | izin kedaluwarsa |
-| Praktikan | ryan | Ryan Ademaputra · 24060125140188 · C | B1 | izin menunggu di sesi langsung uji |
-| Praktikan | nadia | Nadia Lailatun · 24060125120011 · C | C1 | sudah absen di sesi terbuka |
-| Praktikan | mutiara | Mutiara Ayu Pramono · 24060123140131 · C | C1 | pembayaran gagal, denda belum dibayar |
-| Praktikan | zulfa | Zulfa Nabilah · 24060124130095 · C | C1 | alpa |
-| Praktikan | andhika | Mohammad Andhika Ramadhan · 24060124140190 · C | C1 | |
-| Praktikan | joshua | Joshua Briliant Suryana · 24060125120048 · C | C1 | denda sudah dibayar |
-| Praktikan | arden | Arden Rafa Gani · 24060125140240 · D | **belum punya kelas** | uji tambah peserta |
+| Aslab | `gege@kampus.ac.id` | Gege | ikut mengajar E2, B1, C1 | admin semua alur |
+| Asprak | `izzat@kampus.ac.id` | Muhammad Izzat Fauzan Putra Arya | E2 | |
+| Asprak | `firdaus@kampus.ac.id` | Muhammad Firdaus Argifari | E2 | |
+| Asprak | `dzaki@kampus.ac.id` | Dzaki Fathul 'Alim Cahyo | B1 | buka sesi B1 P3 |
+| Asprak | `rivaldi@kampus.ac.id` | An Al Rivaldi | B1 | |
+| Asprak | `rofad@kampus.ac.id` | Muhammad Rofad Hamdani | C1 | sesi C1 P2 sedang terbuka |
+| Asprak | `fahri@kampus.ac.id` | Muhammad Fahri | C1 | |
+| Praktikan | `ummu@kampus.ac.id` | Ummu Diana Maghfiroh · 24060125140203 · E | E2 | denda belum dibayar |
+| Praktikan | `anis@kampus.ac.id` | Anis Luthfi Abdul Aziz · 24060125130087 · E | E2 | denda sudah dibayar |
+| Praktikan | `athallah@kampus.ac.id` | Athallah Muhammad Pasya · 24060125140156 · E | E2 | absen manual, izin disetujui |
+| Praktikan | `bagus@kampus.ac.id` | Bagus Jatmiko · 24060125140229 · E | E2 | alpa, denda dibebaskan, izin menunggu |
+| Praktikan | `adjie@kampus.ac.id` | Adjie Akbar Paizal · 24060125120019 · E | E2 | izin ditolak |
+| Praktikan | `sheren@kampus.ac.id` | Sheren Gracia Ibrena Ketaren · 24060125130105 · B | B1 | selalu tepat waktu |
+| Praktikan | `alfian@kampus.ac.id` | Alfian Helmy · 24060125130116 · B | B1 | denda belum dibayar |
+| Praktikan | `rifa@kampus.ac.id` | Rifa Safiya · 24060125140132 · B | B1 | izin ditolak |
+| Praktikan | `zaki@kampus.ac.id` | Muhammad Zaki Najwa · 24060125130060 · B | B1 | izin kedaluwarsa |
+| Praktikan | `ryan@kampus.ac.id` | Ryan Ademaputra · 24060125140188 · C | B1 | izin menunggu di sesi langsung uji |
+| Praktikan | `nadia@kampus.ac.id` | Nadia Lailatun · 24060125120011 · C | C1 | sudah absen di sesi terbuka |
+| Praktikan | `mutiara@kampus.ac.id` | Mutiara Ayu Pramono · 24060123140131 · C | C1 | pembayaran gagal, denda belum dibayar |
+| Praktikan | `zulfa@kampus.ac.id` | Zulfa Nabilah · 24060124130095 · C | C1 | alpa |
+| Praktikan | `andhika@kampus.ac.id` | Mohammad Andhika Ramadhan · 24060124140190 · C | C1 | |
+| Praktikan | `joshua@kampus.ac.id` | Joshua Briliant Suryana · 24060125120048 · C | C1 | denda sudah dibayar |
+| Praktikan | `arden@kampus.ac.id` | Arden Rafa Gani · 24060125140240 · D | **belum punya kelas** | uji tambah peserta |
 
 Belum terdaftar (untuk uji pendaftaran):
 
