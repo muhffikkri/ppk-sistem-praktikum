@@ -1,5 +1,6 @@
 import {
   collection,
+  limit,
   onSnapshot,
   orderBy,
   query,
@@ -14,6 +15,9 @@ import { db } from '../firebase';
 import { callServerAction } from '../sessionServer/serverAction';
 import { logServiceError } from './serviceLog';
 import { asIso, asNullableString, asOptionalString } from './normalize';
+
+/** Riwayat pembayaran cukup yang terbaru; layar riwayat tidak dipaginasi. */
+const PAYMENT_HISTORY_LIMIT = 50;
 
 function normalizePayment(
   id: string,
@@ -54,6 +58,7 @@ export function subscribeStudentPayments(
     collection(db, 'payment_transactions'),
     where('studentId', '==', uid),
     orderBy('createdAt', 'desc'),
+    limit(PAYMENT_HISTORY_LIMIT),
   );
   return onSnapshot(
     q,
