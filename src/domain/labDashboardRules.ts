@@ -42,6 +42,8 @@ export type LabDashboardAttention = {
   key: LabDashboardAttentionKey;
   label: string;
   count: number;
+  /** Sesi yang dibuka saat entri diketuk; kosong berarti ke daftar kelas. */
+  sessionId?: string;
 };
 
 export type LabDashboardSummary = {
@@ -216,13 +218,14 @@ function buildAttention({
   classes,
   sessionWithoutLabCount,
   expiredOpenCount,
-  missedCount,
+  missed,
   overlapCount,
 }: {
   classes: readonly PracticalClass[];
   sessionWithoutLabCount: number;
   expiredOpenCount: number;
-  missedCount: number;
+  /** Sesi terlewat tanpa pengganti, terlama lebih dulu. */
+  missed: readonly Session[];
   overlapCount: number;
 }): LabDashboardAttention[] {
   const entries: LabDashboardAttention[] = [
@@ -257,7 +260,8 @@ function buildAttention({
     {
       key: 'missed',
       label: 'Sesi terlewat, perlu pengganti',
-      count: missedCount,
+      count: missed.length,
+      sessionId: missed[0]?.id,
     },
     { key: 'overlap', label: 'Jadwal bentrok', count: overlapCount },
   ];
@@ -364,9 +368,9 @@ export function buildLabDashboard({
       classes,
       sessionWithoutLabCount,
       expiredOpenCount,
-      missedCount: sessions.filter(
-        (s) => s.status === 'missed' && !s.replacementSessionId,
-      ).length,
+      missed: sessions
+        .filter((s) => s.status === 'missed' && !s.replacementSessionId)
+        .sort(byStartAsc),
       overlapCount: countOverlaps(sessions),
     }),
     labs: rows,

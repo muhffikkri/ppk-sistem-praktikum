@@ -199,6 +199,11 @@ describe('buildLabDashboard (SRS-4.12, SRS-4.13)', () => {
     assert.equal(attentionCount(summary, 'expired_open'), 1);
     assert.equal(attentionCount(summary, 'missed'), 1);
     assert.equal(attentionCount(summary, 'overlap'), 1);
+    // Entri terlewat membuka sesi yang belum punya pengganti.
+    assert.equal(
+      summary.attention.find((entry) => entry.key === 'missed')?.sessionId,
+      'missed',
+    );
   });
 
   it('menandai kelas tanpa Asprak, tanpa praktikan, dan tanpa lab', () => {
