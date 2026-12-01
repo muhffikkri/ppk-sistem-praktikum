@@ -3,8 +3,10 @@ import test from 'node:test';
 
 import {
   calculateToleranceDeadline,
+  effectiveToleranceMinutes,
   evaluateAttendancePunctuality,
   normalizeToleranceMinutes,
+  parseToleranceInput,
 } from './lateToleranceRules';
 import type { Session } from './types';
 
@@ -107,4 +109,32 @@ test('normalizeToleranceMinutes: bilangan bulat 0–30, selain itu 15', () => {
   assert.equal(normalizeToleranceMinutes(7.5), 15);
   assert.equal(normalizeToleranceMinutes(undefined), 15);
   assert.equal(normalizeToleranceMinutes('10'), 15);
+});
+
+test('parseToleranceInput: hanya bilangan bulat 0–30 dari form', () => {
+  assert.equal(parseToleranceInput('15'), 15);
+  assert.equal(parseToleranceInput(' 0 '), 0);
+  assert.equal(parseToleranceInput('30'), 30);
+  assert.equal(parseToleranceInput('31'), null);
+  assert.equal(parseToleranceInput(''), null);
+  assert.equal(parseToleranceInput('7.5'), null);
+  assert.equal(parseToleranceInput('-5'), null);
+});
+
+test('effectiveToleranceMinutes: sesi terjadwal ikut kelas, sesi dibuka pakai salinan', () => {
+  assert.equal(
+    effectiveToleranceMinutes(
+      { status: 'scheduled', toleranceMinutes: 15 },
+      25,
+    ),
+    25,
+  );
+  assert.equal(
+    effectiveToleranceMinutes({ status: 'open', toleranceMinutes: 10 }, 25),
+    10,
+  );
+  assert.equal(
+    effectiveToleranceMinutes({ status: 'scheduled' }, undefined),
+    15,
+  );
 });

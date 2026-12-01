@@ -24,6 +24,7 @@ import { db } from '../firebase';
 import { chunkIds } from './batching';
 import { normalizeFine } from './fineSubscriptionService';
 import { normalizeLab } from './labService';
+import { normalizePracticalClass } from './normalize';
 import { logServiceError, logServiceEvent, summarizeIds } from './serviceLog';
 
 type Listener<T> = {
@@ -103,7 +104,7 @@ const toSession = (d: QueryDocumentSnapshot<DocumentData>) =>
   ({ id: d.id, ...d.data() }) as Session;
 
 const toClass = (d: QueryDocumentSnapshot<DocumentData>) =>
-  ({ id: d.id, ...d.data() }) as PracticalClass;
+  normalizePracticalClass(d.id, d.data());
 
 export function subscribeLabsForCourses(
   courseIds: readonly string[],

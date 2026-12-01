@@ -21,7 +21,7 @@ import {
 } from '../../domain/types';
 import { db } from '../firebase';
 import { issueFineIfLate } from './fineService';
-import { normalizeAttendanceRecord } from './normalize';
+import { normalizeAttendanceRecord, normalizePracticalClass } from './normalize';
 import { logServiceError } from './serviceLog';
 export type {
   AsyncActionResult,
@@ -46,7 +46,7 @@ export function subscribeStudentClasses(
     q,
     (snap) => {
       const classes = snap.docs.map(
-        (d) => ({ id: d.id, ...d.data() }) as PracticalClass,
+        (d) => normalizePracticalClass(d.id, d.data()),
       );
       onData(classes);
     },

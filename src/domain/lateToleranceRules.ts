@@ -23,8 +23,16 @@ export function normalizeToleranceMinutes(value: unknown): number {
     : DEFAULT_TOLERANCE_MINUTES;
 }
 
+/** Isian form toleransi: bilangan bulat 0–30, atau null bila tidak sah. */
+export function parseToleranceInput(text: string): number | null {
+  const trimmed = text.trim();
+  if (!/^\d{1,2}$/.test(trimmed)) return null;
+  const minutes = Number(trimmed);
+  return minutes <= MAX_TOLERANCE_MINUTES ? minutes : null;
+}
+
 /**
- * Batas tepat waktu = (yang lebih akhir antara jam jadwal dan jam sesi dibuka)
+ * Batas tepat waktu =(yang lebih akhir antara jam jadwal dan jam sesi dibuka)
  * + toleransi (proses bisnis asumsi 26). Membuka lebih awal tidak memperpendek
  * batas; membuka terlambat menggesernya.
  */
@@ -64,4 +72,20 @@ export function evaluateAttendancePunctuality(
     deadlineIso,
     minutesLate: Math.max(1, Math.ceil(lateMs / MINUTE_MS)),
   };
+}
+
+/**
+ * Toleransi yang berlaku untuk sesi: sebelum dibuka masih mengikuti kelas
+ * (perubahan Aslab berlaku untuk sesi yang belum dibuka), setelah dibuka
+ * memakai salinan di sesi.
+ */
+export function effectiveToleranceMinutes(
+  session: Pick<Session, 'status' | 'toleranceMinutes'>,
+  classToleranceMinutes: number | undefined,
+): number {
+  return normalizeToleranceMinutes(
+    session.status === 'scheduled' && classToleranceMinutes !== undefined
+      ? classToleranceMinutes
+      : session.toleranceMinutes,
+  );
 }

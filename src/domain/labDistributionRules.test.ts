@@ -85,6 +85,7 @@ describe('labDistributionRules (SRS-4.04–4.07)', () => {
         labId: 'lab-b',
         assistantIds: [],
         participantIds: ['mhs-1'],
+        toleranceMinutes: 15,
         createdBy: 'aslab-1',
         createdAt: '2026-09-01T00:00:00.000Z',
         updatedAt: '2026-09-01T00:00:00.000Z',
