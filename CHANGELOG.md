@@ -4,13 +4,32 @@ Perubahan penting pada dokumen dan produk dicatat di sini. Entri terbaru diletak
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-02
+
+### Fitur Baru
+
+- **Siklus sesi lengkap (#103)**: status sesi `terlewat`, absen berlaku sampai jam selesai sesi, geser sesi, pembuatan sesi pengganti, pembatalan sesi wajib beralasan melalui worker, pola jadwal mingguan untuk Aslab, serta indikator sesi terlewat di bagian *Perlu perhatian* Aslab.
+- **Registrasi, penempatan, dan undangan Asprak (#106)**: registrasi kelas kuliah dan angkatan pada profil Praktikan, alur penempatan menunggu dan penempatan per angkatan oleh Aslab, undangan banyak Asprak sekaligus lewat email, serta jenis notifikasi baru dan tujuan halaman untuk Asprak/Aslab.
+- **Presensi manual, koreksi, dan batas izin (#107)**: absen manual, batal/koreksi absen, dan izin manual dari roster Asprak; pembatalan dan pengajuan ulang izin oleh Praktikan, status izin kedaluwarsa, serta batas keputusan Asprak 1×24 jam. Jalur absen dan denda klien dipindahkan sepenuhnya ke worker.
+- **Kelas pemilik lab & roster (#100, #101, #102)**: pemindahan toleransi keterlambatan (berdasarkan jam jadwal atau jam dibuka) serta kepemilikan lab dan roster ke entitas kelas, lengkap dengan skrip migrasi data kelas.
 - **Dot notifikasi (#94)**: titik merah pada pintasan **Izin**, **Riwayat/Presensi**, dan **Denda** praktikan mengikuti notifikasi belum dibaca dari `NotificationInboxProvider`; **Periksa Izin** Asprak menyala saat ada pengajuan `pending`. Helper domain `hasUnreadNotification` dan komponen `NotificationDot` ditambahkan beserta tesnya. Tidak ada listener Firestore baru.
 - **Pintasan izin (#93)**: tombol **Periksa Izin** di rekap presensi Asprak dan **Pengajuan Izin** di rekap presensi praktikan; halaman izin praktikan kini punya judul dan deskripsi.
 - **Dashboard Aslab (#85)**: ringkasan organisasi (lab, praktikan, asprak per mata kuliah), indikator anomali, jadwal per laboratorium, grafik presensi dengan grouping dan drill-down, serta keadaan loading/kosong/gagal. Rekap presensi diambil lewat endpoint server karena rules melarang Aslab membaca `attendance` langsung.
 - **Aksi tanpa Cloud Functions**: `httpsCallable` dihapus dari aplikasi. `callServerAction<T>(path, body)` mengirim Firebase ID token ke worker Node untuk `openSession`, QR/check-in, rekap lab, penempatan lab, checkout denda, dan analitik Aslab. `README` kini mendaftarkan endpoint dan menjelaskan env worker; tidak ada perubahan `firestore.rules` atau `firestore.indexes.json`.
-- **Backend notifikasi (Node.js)**: semua trigger push, penulisan inbox, antrean `push_delivery`, retry, dan receipt pindah ke worker [`ppk-notification-server`](https://github.com/muhffikkri/ppk-notification-server) lewat Expo Push Service (tanpa FCM SDK). Cloud Functions saat itu masih menyisakan callable, webhook Midtrans, dan scheduler penutup sesi; `EXPO_PUSH_ACCESS_TOKEN` tidak dipakai di Functions. Helper `functions/pushEvents.cjs` beserta tesnya dihapus karena tidak dipakai lagi.
+- **Backend notifikasi (Node.js)**: semua trigger push, penulisan inbox, antrean `push_delivery`, retry, dan receipt pindah ke worker [`ppk-notification-server`](https://github.com/muhffikkri/ppk-notification-server) lewat Expo Push Service (tanpa FCM SDK). Helper `functions/pushEvents.cjs` beserta tesnya dihapus karena tidak dipakai lagi.
+
+### Perbaikan & Penyempurnaan
+
+- **Aturan keamanan & izin (#97, #98, #99)**: pembatasan akses kelas dan pengelolaan hanya untuk Aslab, penerbitan/pembebasan denda, izin yang ditolak bersifat final, serta validasi kelas kuliah dan angkatan di `firestore.rules`.
+- **Status sesi & beranda Aslab (#111, #112)**: label sesi dibatalkan/terlewat di detail sesi Praktikan, tombol **Pola jadwal** di Jadwal Aslab, entri perhatian sesi membuka detail sesi terkait untuk dibuatkan pengganti, serta penghapusan kotak ringkasan berlebih di Presensi Aslab.
+- **Konsistensi UI & performa (#110)**: pembatasan listener sesi ke satu semester, listener absen ke sesi yang pernah dibuka, dan riwayat pembayaran ke 50 transaksi terbaru; penyeragaman komponen beranda, jadwal, presensi, dan auth lintas peran; serta pesan galat server spesifik per status HTTP.
 - **UX feedback & empty/error state**: banner feedback otomatis hilang setelah 6 detik atau saat tab/screen berubah, `ErrorState` menjadi blok full-page dengan hint dan retry, serta empty state beranda praktikan kini punya CTA jadwal.
 - **Konsistensi style UI**: primitif `Stack` untuk gap/direction, style dinamis QR/geofence dihitung di luar JSX, guard ESLint `no-inline-styles` + `no-restricted-syntax`, serta dokumentasi aturan inline style di `design.md` dan `docs/README.md`.
+
+### Dokumentasi & Seed
+
+- **Dokumentasi arsitektur, API, dan pengujian**: penambahan dokumentasi arsitektur sistem, rincian fitur dan API sesuai state terkini, skenario pengujian per peran berdasarkan data seed, serta pembaruan `design.md` dan `README.md`.
+- **Data seed uji**: penambahan data uji tiga kelas Struktur Data untuk seluruh alur peran.
 
 ## [1.2.0] - 2026-11-11
 
