@@ -1559,6 +1559,98 @@ check(
 );
 await signOut(auth);
 
+// --- Transaksi pembayaran: hanya worker yang menulis; dibaca pemilik dan Aslab ---
+const paymentTx = (studentId: string) => ({
+  fineId: 'fine_s1_' + studentId,
+  studentId,
+  sessionId: 's1',
+  amount: 10000,
+  status: 'pending',
+  createdAt: new Date().toISOString(),
+});
+const ownTxRef = () => doc(db, 'payment_transactions', 'fine_s1_budi_1');
+const otherTxRef = () => doc(db, 'payment_transactions', 'fine_s1_ani_1');
+await adminDb.doc('payment_transactions/fine_s1_budi_1').set(paymentTx('budi'));
+await adminDb.doc('payment_transactions/fine_s1_ani_1').set(paymentTx('ani'));
+await adminDb
+  .doc('fines/fine_s1_budi')
+  .set({ ...unpaidFine, paymentOrderId: 'fine_s1_budi_1' });
+
+await signInWithEmailAndPassword(auth, 'budi@rules.test', PASSWORD);
+check(
+  'praktikan membaca transaksinya sendiri',
+  await attempt(() => getDoc(ownTxRef())),
+  'allowed',
+);
+check(
+  'praktikan membaca riwayat transaksinya lewat query',
+  await attempt(() =>
+    getDocs(
+      query(
+        collection(db, 'payment_transactions'),
+        where('studentId', '==', 'budi'),
+      ),
+    ),
+  ),
+  'allowed',
+);
+check(
+  'praktikan membaca transaksi milik orang lain ditolak',
+  await attempt(() => getDoc(otherTxRef())),
+  'denied',
+);
+check(
+  'praktikan membuat transaksi sendiri ditolak',
+  await attempt(() =>
+    setDoc(doc(db, 'payment_transactions', 'fine_s1_budi_2'), paymentTx('budi')),
+  ),
+  'denied',
+);
+check(
+  'praktikan menandai transaksinya berhasil ditolak',
+  await attempt(() => updateDoc(ownTxRef(), { status: 'success' })),
+  'denied',
+);
+check(
+  'praktikan menandai dendanya lunas ditolak',
+  await attempt(() =>
+    updateDoc(fineRef(), { status: 'paid', paidAt: new Date().toISOString() }),
+  ),
+  'denied',
+);
+await signOut(auth);
+
+await signInWithEmailAndPassword(auth, 'asisten@rules.test', PASSWORD);
+check(
+  'asprak membaca transaksi pembayaran ditolak',
+  await attempt(() => getDoc(ownTxRef())),
+  'denied',
+);
+await signOut(auth);
+
+await signInWithEmailAndPassword(auth, 'aslabA@rules.test', PASSWORD);
+check(
+  'aslab membaca transaksi pembayaran',
+  await attempt(() => getDoc(otherTxRef())),
+  'allowed',
+);
+check(
+  'aslab mengubah transaksi pembayaran ditolak',
+  await attempt(() => updateDoc(ownTxRef(), { status: 'failed' })),
+  'denied',
+);
+check(
+  'aslab membebaskan denda yang transaksinya masih menunggu',
+  await attempt(() =>
+    updateDoc(fineRef(), {
+      ...waivePatch('Kendala jaringan kampus'),
+      waivedBy: 'aslabA',
+    }),
+  ),
+  'allowed',
+);
+await signOut(auth);
+
 // --- Kelas: hanya Aslab yang mengelola; maksimal 2 Asprak + Aslab pembuat ---
 const newClass = (assistantIds: string[]) => ({
   courseCode: 'MK-A',
