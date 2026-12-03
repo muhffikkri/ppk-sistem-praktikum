@@ -16,7 +16,7 @@ const FINE_TONE: Record<FineStatus, BadgeTone> = {
 const PAYMENT_LABEL: Record<PaymentTransactionStatus, string> = {
   success: 'Berhasil',
   failed: 'Gagal',
-  pending: 'Pending',
+  pending: 'Menunggu',
 };
 
 const PAYMENT_TONE: Record<PaymentTransactionStatus, BadgeTone> = {
@@ -34,6 +34,21 @@ const FAILURE_LABEL: Record<string, string> = {
   failure: 'Pembayaran gagal diproses.',
   fine_waived: 'Dibatalkan karena denda dibebaskan.',
 };
+
+const PAYMENT_TYPE_LABEL: Record<string, string> = {
+  credit_card: 'Kartu kredit',
+  bank_transfer: 'Virtual account',
+  echannel: 'Mandiri Bill',
+  qris: 'QRIS',
+  gopay: 'GoPay',
+  shopeepay: 'ShopeePay',
+  cstore: 'Gerai retail',
+};
+
+export function paymentTypeLabel(type: string | null | undefined): string | null {
+  if (!type) return null;
+  return PAYMENT_TYPE_LABEL[type] ?? type;
+}
 
 export function paymentFailureLabel(reason: string | null | undefined): string {
   return (reason && FAILURE_LABEL[reason]) || 'Pembayaran tidak berhasil.';
