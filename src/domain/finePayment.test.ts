@@ -10,8 +10,14 @@ const tx = (id: string, status: 'pending' | 'success' | 'failed') => ({
 });
 
 test('tagihan lunas dan dibebaskan tidak bisa dibayar lagi', () => {
-  const paid = finePaymentState({ ...unpaid, status: 'paid' }, tx('o1', 'success'));
-  const waived = finePaymentState({ ...unpaid, status: 'waived' }, tx('o1', 'pending'));
+  const paid = finePaymentState(
+    { ...unpaid, status: 'paid' },
+    tx('o1', 'success'),
+  );
+  const waived = finePaymentState(
+    { ...unpaid, status: 'waived' },
+    tx('o1', 'pending'),
+  );
   assert.equal(paid, 'paid');
   assert.equal(waived, 'waived');
   assert.equal(canOpenCheckout(paid), false);

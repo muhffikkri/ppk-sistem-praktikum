@@ -45,7 +45,9 @@ const PAYMENT_TYPE_LABEL: Record<string, string> = {
   cstore: 'Gerai retail',
 };
 
-export function paymentTypeLabel(type: string | null | undefined): string | null {
+export function paymentTypeLabel(
+  type: string | null | undefined,
+): string | null {
   if (!type) return null;
   return PAYMENT_TYPE_LABEL[type] ?? type;
 }

@@ -5,11 +5,7 @@ import type { Fine, PaymentTransaction } from './types';
  * setelah webhook terverifikasi; aplikasi hanya membaca (proses bisnis 46).
  */
 export type FinePaymentState =
-  | 'payable'
-  | 'awaiting'
-  | 'retry'
-  | 'paid'
-  | 'waived';
+  'payable' | 'awaiting' | 'retry' | 'paid' | 'waived';
 
 type FineFields = Pick<Fine, 'status' | 'paymentOrderId'>;
 type TransactionFields = Pick<PaymentTransaction, 'id' | 'status'>;
