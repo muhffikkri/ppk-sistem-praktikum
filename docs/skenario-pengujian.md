@@ -159,6 +159,25 @@ H = hari seed dijalankan. "Seed" = jam yang dicetak saat seed dijalankan.
 | P-19 | sheren | Ajukan izin untuk B1 P2 yang terlewat atau sesi yang sudah lewat | Ditolak, karena izin hanya untuk sesi yang belum selesai. |
 | P-20 | semua | Lihat jadwal | C1 P3 tampil Dibatalkan beserta alasannya. Peta menampilkan Lab C dan Lab D, tanpa Lab E. |
 
+### Pembayaran Midtrans Sandbox
+
+Butuh worker dengan `MIDTRANS_SERVER_KEY` Sandbox dan webhook terdaftar (lihat README worker). Kartu uji `4811 1111 1111 1114`, OTP `112233`; VA dan QRIS dibayar lewat `simulator.sandbox.midtrans.com`.
+
+| ID | Akun | Langkah | Hasil yang diharapkan |
+| --- | --- | --- | --- |
+| M-01 | ummu | Bayar denda E2 P2 dengan kartu uji | Transaksi Berhasil, denda Lunas, notifikasi pembayaran berhasil. Rekap E2 P2 tetap **terlambat**. |
+| M-02 | alfian | Bayar dengan VA BCA, tutup halaman tanpa membayar | Detail menampilkan **Menunggu pembayaran**, tombol Lanjutkan pembayaran dan Cek status. Tidak ada notifikasi. |
+| M-03 | alfian | Bayar VA M-02 lewat simulator | Status menjadi Lunas tanpa membuka ulang aplikasi. |
+| M-04 | mutiara | Bayar dengan kartu yang ditolak | Transaksi Gagal di riwayat beserta alasannya, notifikasi gagal, tombol **Bayar ulang** membuat transaksi baru. |
+| M-05 | mutiara | Biarkan transaksi menunggu lewat 60 menit | Transaksi Gagal (waktu habis); denda tetap Belum bayar dan bisa dibayar ulang. |
+| M-06 | ummu | Ketuk Bayar dua kali cepat | Hanya satu transaksi menunggu yang dibuat. |
+| M-07 | — | Kirim ulang webhook yang sama dengan `curl` | Tidak ada perubahan atau notifikasi ganda. |
+| M-08 | — | Kirim webhook dengan signature salah | Worker menjawab 403, Firestore tidak berubah. |
+| M-09 | alfian | Matikan tunnel, bayar VA lewat simulator, nyalakan lagi, ketuk Cek status | Denda Lunas; tanpa Cek status, penyapu worker menandainya dalam ±5 menit. |
+| M-10 | gege + alfian | Alfian membuka pembayaran VA, lalu Gege membebaskan dendanya | Transaksi dibatalkan di Midtrans, Alfian hanya menerima notifikasi denda dibebaskan, tombol bayar hilang. |
+| M-11 | dzaki | Buka riwayat pembayaran Praktikan lewat query manual | Ditolak rules; Asprak tidak membaca transaksi. |
+| M-12 | ummu | Masuk di perangkat lain | Riwayat dan status pembayaran sama. |
+
 ## 6. Notifikasi yang dicek
 
 Saat menjalankan skenario di atas, pastikan notifikasi berikut masuk ke penerima
