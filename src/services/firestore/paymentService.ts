@@ -8,6 +8,7 @@ import {
 } from 'firebase/firestore';
 import type {
   AsyncActionResult,
+  PaymentReconciliation,
   PaymentTransaction,
   PaymentTransactionStatus,
 } from '../../domain/types';
@@ -18,6 +19,12 @@ import { asIso, asNullableString, asOptionalString } from './normalize';
 
 /** Riwayat pembayaran cukup yang terbaru; layar riwayat tidak dipaginasi. */
 const PAYMENT_HISTORY_LIMIT = 50;
+
+function asReconciliation(value: unknown): PaymentReconciliation | null {
+  return value === 'paid_after_waived' || value === 'duplicate_payment'
+    ? value
+    : null;
+}
 
 function normalizePayment(
   id: string,
@@ -34,6 +41,7 @@ function normalizePayment(
     midtransTransactionId: asNullableString(data.midtransTransactionId),
     paymentType: asNullableString(data.paymentType),
     failureReason: asNullableString(data.failureReason),
+    reconciliation: asReconciliation(data.reconciliation),
   };
   return {
     id,
