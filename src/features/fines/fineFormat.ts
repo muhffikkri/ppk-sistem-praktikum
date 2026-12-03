@@ -25,6 +25,20 @@ const PAYMENT_TONE: Record<PaymentTransactionStatus, BadgeTone> = {
   pending: 'pink',
 };
 
+/** Alasan gagal dari Midtrans atau worker, dalam bahasa Praktikan. */
+const FAILURE_LABEL: Record<string, string> = {
+  expire: 'Waktu pembayaran habis.',
+  expired: 'Waktu pembayaran habis.',
+  deny: 'Pembayaran ditolak penyedia.',
+  cancel: 'Pembayaran dibatalkan.',
+  failure: 'Pembayaran gagal diproses.',
+  fine_waived: 'Dibatalkan karena denda dibebaskan.',
+};
+
+export function paymentFailureLabel(reason: string | null | undefined): string {
+  return (reason && FAILURE_LABEL[reason]) || 'Pembayaran tidak berhasil.';
+}
+
 // Satu formatter untuk semua baris; `toLocaleString` membuat formatter baru
 // pada setiap panggilan dan lambat di Hermes.
 let rupiahFormatter: Intl.NumberFormat | null | undefined;

@@ -1,8 +1,10 @@
 import * as WebBrowser from 'expo-web-browser';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
+import type { PaymentTransaction } from '../../domain/types';
 import {
   createFineCheckout,
+  subscribeFinePayments,
   syncFinePayment,
 } from '../../services/firestore/paymentService';
 
@@ -10,6 +12,9 @@ import {
 const PAYMENT_FINISH_URL = 'ppkmobile://payment-finish';
 
 export type FineCheckout = {
+  /** Transaksi terbaru tagihan ini; null bila belum pernah dibayar. */
+  latest: PaymentTransaction | null;
+  latestError: string | null;
   paying: boolean;
   checking: boolean;
   error: string | null;
@@ -21,10 +26,28 @@ export type FineCheckout = {
  * Membuka halaman Snap di sesi browser dalam aplikasi. Apa pun cara browser
  * ditutup, status dicek ulang ke worker; lunas hanya dari status Firestore.
  */
-export function useFineCheckout(fineId: string): FineCheckout {
+export function useFineCheckout(
+  fineId: string,
+  uid: string | undefined,
+): FineCheckout {
+  const [latest, setLatest] = useState<PaymentTransaction | null>(null);
+  const [latestError, setLatestError] = useState<string | null>(null);
   const [paying, setPaying] = useState(false);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!uid) return;
+    return subscribeFinePayments(
+      uid,
+      fineId,
+      (payments) => {
+        setLatest(payments[0] ?? null);
+        setLatestError(null);
+      },
+      setLatestError,
+    );
+  }, [uid, fineId]);
 
   const checkStatus = async () => {
     if (checking) return;
@@ -57,5 +80,5 @@ export function useFineCheckout(fineId: string): FineCheckout {
     await checkStatus();
   };
 
-  return { paying, checking, error, pay, checkStatus };
+  return { latest, latestError, paying, checking, error, pay, checkStatus };
 }
