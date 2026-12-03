@@ -1602,7 +1602,10 @@ check(
 check(
   'praktikan membuat transaksi sendiri ditolak',
   await attempt(() =>
-    setDoc(doc(db, 'payment_transactions', 'fine_s1_budi_2'), paymentTx('budi')),
+    setDoc(
+      doc(db, 'payment_transactions', 'fine_s1_budi_2'),
+      paymentTx('budi'),
+    ),
   ),
   'denied',
 );
