@@ -20,8 +20,10 @@ import {
 } from '../../shared/ui';
 import {
   formatRupiah,
+  paymentFailureLabel,
   paymentStatusLabel,
   paymentStatusTone,
+  paymentTypeLabel,
 } from './fineFormat';
 
 type Props = NativeStackScreenProps<
@@ -36,13 +38,15 @@ function formatMoment(iso: string | null | undefined): string | null {
   return `${formatDayMonth(date)}, ${formatHourMinute(date)}`;
 }
 
-/** Sesi, tanggal tagihan, nominal, dan waktu transaksi (SRS-4.19). */
+/** Sesi, tanggal tagihan, nominal, waktu, metode, dan alasan gagal (SRS-4.19). */
 function transactionMeta(item: PaymentTransaction, fine?: Fine): string {
   const issued = fine?.issuedAt ? new Date(fine.issuedAt) : null;
   return [
     formatRupiah(item.amount),
     `Transaksi ${formatMoment(item.createdAt) ?? '-'}`,
     issued ? `Tagihan ${formatDayMonth(issued)}` : null,
+    paymentTypeLabel(item.paymentType),
+    item.status === 'failed' ? paymentFailureLabel(item.failureReason) : null,
   ]
     .filter(Boolean)
     .join(' · ');
