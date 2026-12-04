@@ -31,6 +31,7 @@ export function AssistantSessionDetailScreen({ route, navigation }: Props) {
     session,
     recap,
     toleranceMinutes,
+    canOperate,
     canOpen,
     canClose,
     canEdit,
@@ -153,14 +154,14 @@ export function AssistantSessionDetailScreen({ route, navigation }: Props) {
         <Text variant="caption" tone="muted">
           {statusHint}
         </Text>
-        {session.status === 'scheduled' ? (
+        {canOperate && session.status === 'scheduled' ? (
           <Button
             label="Buka sesi"
             disabled={!canOpen}
             onPress={() => setSheet('open')}
           />
         ) : null}
-        {session.status === 'open' ? (
+        {canOperate && session.status === 'open' ? (
           <Button
             label="Tampilkan kode presensi"
             onPress={() =>
@@ -202,7 +203,7 @@ export function AssistantSessionDetailScreen({ route, navigation }: Props) {
             }
           />
         ) : null}
-        {canCancel || session.status === 'closed' ? (
+        {canCancel || (canOperate && session.status === 'closed') ? (
           <Button
             label="Batalkan sesi"
             variant="destructive"

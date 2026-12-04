@@ -9,10 +9,11 @@ import {
   DEFAULT_TOLERANCE_MINUTES,
   effectiveToleranceMinutes,
 } from '../../domain/lateToleranceRules';
+import { canOperateSession } from '../../domain/asprakScope';
 import { CHECK_IN_EARLY_MS, isWithinOpenWindow } from '../../domain/sessionRules';
 import type { AttendanceRecord, Session } from '../../domain/types';
 import { useMinuteClock } from '../../shared/time/useMinuteClock';
-import { useAssistantSessionsViewModel } from '../../state';
+import { useAssistantSessionsViewModel, useAuth } from '../../state';
 import { useAssistantLeaveViewModel } from '../leave/useAssistantLeaveViewModel';
 import { formatSessionDate, formatTimeRange } from '../student/formatters';
 import { formatClock } from './formatters';
@@ -32,6 +33,7 @@ export type AssistantSessionDetailViewModel = {
   recap: SessionRecapResult;
   /** Toleransi kelas sebelum sesi dibuka, salinan di sesi setelahnya. */
   toleranceMinutes: number;
+  canOperate: boolean;
   canOpen: boolean;
   canClose: boolean;
   canEdit: boolean;
@@ -169,6 +171,8 @@ export function useSessionRosterRecap(sessionId: string) {
 export function useAssistantSessionDetail(
   sessionId: string,
 ): AssistantSessionDetailViewModel {
+  const { user } = useAuth();
+  const canOperate = canOperateSession(user?.role);
   const viewModel = useAssistantSessionsViewModel();
   const { session, attendees, recap, toleranceMinutes } =
     useSessionRosterRecap(sessionId);
@@ -204,7 +208,9 @@ export function useAssistantSessionDetail(
 
   const isScheduled = session?.status === 'scheduled';
   const canOpen =
-    isScheduled && session ? isWithinOpenWindow(session, now.getTime()) : false;
+    canOperate && isScheduled && session
+      ? isWithinOpenWindow(session, now.getTime())
+      : false;
   const feedback = toFeedback(lastAction, session);
   const dismissFeedback = useCallback(() => setLastAction(null), []);
 
@@ -219,12 +225,14 @@ export function useAssistantSessionDetail(
     attendees,
     recap,
     toleranceMinutes,
+    canOperate,
     canOpen,
-    canClose: session?.status === 'open',
-    canEdit: isScheduled,
-    canCancel: isScheduled,
+    canClose: canOperate && session?.status === 'open',
+    canEdit: canOperate && isScheduled,
+    canCancel: canOperate && isScheduled,
     // Satu pengganti per pertemuan yang dibatalkan atau terlewat (asumsi 19).
     canReplace:
+      canOperate &&
       (session?.status === 'cancelled' || session?.status === 'missed') &&
       !session.replacementSessionId,
     statusHint: statusHintFor(session, now.getTime()),
