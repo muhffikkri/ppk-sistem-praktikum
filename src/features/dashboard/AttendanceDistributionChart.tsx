@@ -1,9 +1,13 @@
 import { StyleSheet, View } from 'react-native';
 
 import type { AslabAttendanceTrend } from '../../domain/aslabAnalyticsTypes';
-import { formatDayMonth } from '../../shared/format/date';
+import { buildAttendanceChartBuckets } from '../../domain/aslabAttendanceTrend';
+import type {
+  DashboardPeriod,
+  PeriodRange,
+} from '../../domain/labDashboardRules';
 import { Card, CardContent, CardOverline, Text } from '../../shared/ui';
-import { colors, spacing } from '../../theme/tokens';
+import { colors, radius, spacing } from '../../theme/tokens';
 
 const BAR_HEIGHT = 96;
 const CHART_LABEL = 'Distribusi kehadiran';
@@ -18,12 +22,17 @@ const SEGMENTS = [
 /** Bar visualizer mengikuti pandangan design.md (lavender/violet/lime). */
 export function AttendanceDistributionChart({
   trend,
+  period,
+  range,
 }: {
   trend: AslabAttendanceTrend[];
+  period: DashboardPeriod;
+  range: PeriodRange;
 }) {
+  const buckets = buildAttendanceChartBuckets(trend, period, range);
   const peak = Math.max(
     1,
-    ...trend.map(
+    ...buckets.map(
       (item) => item.ontime + item.late + item.excused + item.absent,
     ),
   );
@@ -32,7 +41,7 @@ export function AttendanceDistributionChart({
     <Card variant="panel">
       <CardContent>
         <CardOverline>{CHART_LABEL}</CardOverline>
-        {trend.length > 0 ? (
+        {buckets.length > 0 ? (
           <>
             <View style={styles.legend}>
               {SEGMENTS.map((segment) => (
@@ -47,8 +56,8 @@ export function AttendanceDistributionChart({
               ))}
             </View>
             <View style={styles.chart}>
-              {trend.map((item) => (
-                <View key={item.day} style={styles.column}>
+              {buckets.map((item) => (
+                <View key={item.key} style={styles.column}>
                   <View style={styles.stack}>
                     {SEGMENTS.map((segment) =>
                       item[segment.key] > 0 ? (
@@ -76,7 +85,7 @@ export function AttendanceDistributionChart({
                     numberOfLines={1}
                     style={styles.label}
                   >
-                    {formatDayMonth(new Date(item.day))}
+                    {item.label}
                   </Text>
                 </View>
               ))}
@@ -111,9 +120,13 @@ const styles = StyleSheet.create({
   },
   column: { flex: 1, alignItems: 'center', gap: spacing.xs, minWidth: 0 },
   stack: {
+    width: '100%',
+    maxWidth: 28,
     height: BAR_HEIGHT,
     justifyContent: 'flex-end',
     alignItems: 'stretch',
+    borderRadius: radius.sm,
+    overflow: 'hidden',
   },
   segment: { width: '100%' },
   label: { textAlign: 'center' },

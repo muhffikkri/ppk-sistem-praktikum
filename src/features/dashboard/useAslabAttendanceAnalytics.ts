@@ -7,7 +7,32 @@ import {
   type PeriodRange,
 } from '../../domain/labDashboardRules';
 import { fetchAslabAttendanceAnalytics } from '../../services/sessionServer/aslabAnalytics';
+import { SessionServerError } from '../../services/sessionServer/sessionServerResult';
 import { useMinuteClock } from '../../shared/time/useMinuteClock';
+
+const ALL_RANGES_DAYS = [
+  { past: 150, future: 30 },
+  { past: 45, future: 15 },
+  { past: 23, future: 7 },
+] as const;
+
+function boundedAllRange(
+  pastDays: number,
+  futureDays: number,
+): { fromIso: string; toIso: string } {
+  const base = new Date();
+  const start = new Date(
+    base.getFullYear(),
+    base.getMonth(),
+    base.getDate() - pastDays,
+  );
+  const end = new Date(
+    base.getFullYear(),
+    base.getMonth(),
+    base.getDate() + futureDays,
+  );
+  return { fromIso: start.toISOString(), toIso: end.toISOString() };
+}
 
 type Result = {
   key: string;
@@ -45,14 +70,55 @@ export function useAslabAttendanceAnalytics(
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [period, offset, dayKey],
   );
-  const fromIso = range.start.toISOString();
-  const toIso = range.end.toISOString();
-  const key = `${fromIso}|${toIso}|${attempt}`;
+  // Server `/getAslabAttendanceAnalytics` membatasi rentang hari; untuk mode
+  // 'all' gunakan rentang 180 hari dengan cadangan bertahap bila ditolak server.
+  const apiRange = useMemo(
+    () =>
+      period === 'all'
+        ? boundedAllRange(ALL_RANGES_DAYS[0].past, ALL_RANGES_DAYS[0].future)
+        : {
+            fromIso: range.start.toISOString(),
+            toIso: range.end.toISOString(),
+          },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [period, dayKey, range],
+  );
+  const { fromIso, toIso } = apiRange;
+  const key = `${period}|${fromIso}|${toIso}|${attempt}`;
   const active = result?.key === key ? result : null;
 
   useEffect(() => {
     let mounted = true;
-    fetchAslabAttendanceAnalytics(fromIso, toIso)
+    const load = async () => {
+      if (period !== 'all') {
+        return fetchAslabAttendanceAnalytics(fromIso, toIso);
+      }
+
+      let lastError: unknown;
+      for (const windowDays of ALL_RANGES_DAYS) {
+        const candidate =
+          windowDays === ALL_RANGES_DAYS[0]
+            ? { fromIso, toIso }
+            : boundedAllRange(windowDays.past, windowDays.future);
+        try {
+          return await fetchAslabAttendanceAnalytics(
+            candidate.fromIso,
+            candidate.toIso,
+          );
+        } catch (e: unknown) {
+          lastError = e;
+          if (
+            !(e instanceof SessionServerError) ||
+            (e.status !== 400 && e.status !== 422)
+          ) {
+            throw e;
+          }
+        }
+      }
+      throw lastError;
+    };
+
+    load()
       .then((data) => {
         if (mounted) {
           setResult({ key, data, error: null });
@@ -73,7 +139,7 @@ export function useAslabAttendanceAnalytics(
     return () => {
       mounted = false;
     };
-  }, [fromIso, toIso, key]);
+  }, [period, dayKey, fromIso, toIso, key]);
 
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
   const refresh = useCallback(() => {
