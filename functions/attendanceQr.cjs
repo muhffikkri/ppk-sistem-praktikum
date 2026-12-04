@@ -1,53 +1,48 @@
 const { Buffer } = require('node:buffer');
 const { createHmac, timingSafeEqual } = require('node:crypto');
 
-const QR_SLOT_MS = 30_000;
-const QR_MAX_AGE_MS = QR_SLOT_MS;
+const QR_VALIDITY_MS = 15 * 60_000;
 const EARLY_CHECK_IN_MS = 15 * 60_000;
 const LATE_CHECK_IN_MS = 10 * 60_000;
 const MAX_LOCATION_ACCURACY_M = 100;
 const SESSION_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
-const SLOT_PATTERN = /^\d{12,15}$/;
+const ISSUE_PATTERN = /^\d{12,15}$/;
 const SIGNATURE_PATTERN = /^[a-f0-9]{64}$/;
 
-function signatureFor(sessionId, slot, secret) {
+function signatureFor(sessionId, issuedAt, secret) {
   return createHmac('sha256', secret)
-    .update(`${sessionId}.${slot}`)
+    .update(`${sessionId}.${issuedAt}`)
     .digest('hex');
 }
 
-function qrSlot(nowMs = Date.now()) {
-  return Math.floor(nowMs / QR_SLOT_MS) * QR_SLOT_MS;
-}
-
-/** Token `{sessionId}.{slotMs}.{hmac}`; slot ganti tiap 30 detik. */
+/** Token `{sessionId}.{issuedAtMs}.{hmac}` berlaku 15 menit. */
 function issueQrToken(sessionId, secret, nowMs = Date.now()) {
   if (!SESSION_ID_PATTERN.test(sessionId)) return null;
-  const slot = qrSlot(nowMs);
-  const signature = signatureFor(sessionId, slot, secret);
+  const issuedAt = nowMs;
+  const signature = signatureFor(sessionId, issuedAt, secret);
   return {
-    token: `${sessionId}.${slot}.${signature}`,
-    slot,
-    expiresAt: new Date(slot + QR_SLOT_MS).toISOString(),
+    token: `${sessionId}.${issuedAt}.${signature}`,
+    issuedAt,
+    expiresAt: new Date(issuedAt + QR_VALIDITY_MS).toISOString(),
   };
 }
 
-/** Mengembalikan sessionId bila token sah untuk slot saat ini. */
-function verifyQrToken(token, secret, nowMs = Date.now()) {
+/** Mengembalikan sessionId bila token sah dan belum melewati 15 menit. */
+function verifyQrToken(token, secret, nowMs = Date.now(), currentIssuedAt) {
   if (typeof token !== 'string') return null;
   const parts = token.split('.');
   if (parts.length !== 3) return null;
-  const [sessionId, slotText, signature] = parts;
+  const [sessionId, issuedAtText, signature] = parts;
   if (
     !SESSION_ID_PATTERN.test(sessionId) ||
-    !SLOT_PATTERN.test(slotText) ||
+    !ISSUE_PATTERN.test(issuedAtText) ||
     !SIGNATURE_PATTERN.test(signature)
   ) {
     return null;
   }
 
   const expected = Buffer.from(
-    signatureFor(sessionId, slotText, secret),
+    signatureFor(sessionId, issuedAtText, secret),
     'hex',
   );
   const received = Buffer.from(signature, 'hex');
@@ -58,8 +53,13 @@ function verifyQrToken(token, secret, nowMs = Date.now()) {
     return null;
   }
 
-  const slot = Number(slotText);
-  if (!Number.isFinite(slot) || Math.abs(nowMs - slot) > QR_MAX_AGE_MS) {
+  const issuedAt = Number(issuedAtText);
+  if (
+    !Number.isFinite(issuedAt) ||
+    issuedAt > nowMs ||
+    nowMs >= issuedAt + QR_VALIDITY_MS ||
+    (currentIssuedAt != null && issuedAt !== Number(currentIssuedAt))
+  ) {
     return null;
   }
   return sessionId;
@@ -145,13 +145,12 @@ function validateQrCheckIn({
 }
 
 module.exports = {
-  QR_SLOT_MS,
+  QR_VALIDITY_MS,
   EARLY_CHECK_IN_MS,
   LATE_CHECK_IN_MS,
   haversineMeters,
   isLeaveBlockingCheckIn,
   issueQrToken,
-  qrSlot,
   validateQrCheckIn,
   verifyQrToken,
   withinCheckInWindow,

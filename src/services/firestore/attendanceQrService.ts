@@ -9,7 +9,7 @@ import { logServiceError } from './serviceLog';
 
 export type AttendanceQr = {
   token: string;
-  slot: number;
+  issuedAt: number;
   expiresAt: string;
 };
 

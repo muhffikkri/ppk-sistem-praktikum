@@ -167,7 +167,7 @@ exports.resolveStudentByEmail = onCall({ cors: true }, async (request) => {
   );
 });
 
-// QR presensi berputar tiap 30 detik. Klien tidak boleh menulis attendance;
+// QR presensi berlaku 15 menit per generasi. Klien tidak boleh menulis attendance;
 // submitQrCheckIn memverifikasi token dan geofence dengan Admin SDK.
 exports.issueAttendanceQr = onCall(
   { secrets: [attendanceQrSecret], cors: true },
@@ -190,7 +190,8 @@ exports.issueAttendanceQr = onCall(
     if (!/^[A-Za-z0-9_-]{1,128}$/.test(sessionId))
       throw new HttpsError('invalid-argument', 'sessionId tidak valid.');
 
-    const snap = await db.collection('sessions').doc(sessionId).get();
+    const sessionRef = db.collection('sessions').doc(sessionId);
+    const snap = await sessionRef.get();
     if (!snap.exists)
       throw new HttpsError('not-found', 'Sesi tidak ditemukan.');
     const session = snap.data();
@@ -213,7 +214,16 @@ exports.issueAttendanceQr = onCall(
         { reason: 'outside_window' },
       );
 
-    return issueQrToken(sessionId, attendanceQrSecret.value());
+    const issuedAt = await db.runTransaction(async (transaction) => {
+      const currentSnap = await transaction.get(sessionRef);
+      if (!currentSnap.exists || currentSnap.data().status !== 'open')
+        throw new HttpsError('failed-precondition', 'Sesi tidak sedang dibuka.');
+      const currentIssuedAt = Number(currentSnap.data().attendanceQrIssuedAtMs || 0);
+      const nextIssuedAt = Math.max(Date.now(), currentIssuedAt + 1);
+      transaction.update(sessionRef, { attendanceQrIssuedAtMs: nextIssuedAt });
+      return nextIssuedAt;
+    });
+    return issueQrToken(sessionId, attendanceQrSecret.value(), issuedAt);
   },
 );
 
@@ -397,6 +407,14 @@ exports.submitQrCheckIn = onCall(
       .get();
     if (!sessionSnap.exists) throw qrFailure('session_not_found');
     const session = sessionSnap.data();
+    if (
+      !verifyQrToken(
+        token,
+        attendanceQrSecret.value(),
+        Date.now(),
+        session.attendanceQrIssuedAtMs,
+      )
+    ) throw qrFailure('invalid_qr');
 
     const profileSnap = await db.collection('users').doc(uid).get();
     if (!profileSnap.exists || profileSnap.data().role !== 'student')
