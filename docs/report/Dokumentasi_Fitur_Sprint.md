@@ -1,7 +1,7 @@
 # Dokumentasi Fitur & Alur Kerja (Sprint)
 
 > **Status dokumen**: State terkini berdasarkan source code aplikasi (`ppk-sistem-praktikum`) dan worker server (`ppk-notification-server`).  
-> **Tanggal pembaruan**: 2026-12-02  
+> **Tanggal pembaruan**: 2026-12-04  
 > **Sumber**: `ppk-sistem-praktikum/src/features/*`, `src/app/AppNavigator.tsx`, `src/state/AuthContext.tsx`, `src/domain/*`, dan `ppk-notification-server/src/*`.
 
 ---
@@ -42,7 +42,7 @@ flowchart TD
 ### Fitur 2: Manajemen Kelas, Jadwal, Pola Mingguan, & Sesi Praktikum
 
 - **Deskripsi Sistem:**  
-  Fitur ini menangani pengelolaan kelas praktikum, penjadwalan pertemuan satuan maupun pola mingguan, pergeseran jadwal, pembuatan sesi pengganti, serta pembukaan dan penutupan sesi secara real-time. Aktor yang terlibat adalah Aslab, Asprak, dan Praktikan. Aslab dapat membuat/mengedit kelas serta membuat pola jadwal mingguan melalui `POST /createSchedulePattern` (worker memeriksa bentrok lab dan Asprak secara transaksional). Asprak dan Aslab dapat menggeser jadwal (`POST /rescheduleSession`) atau membuat sesi pengganti (`POST /createReplacementSession`), serta membuka sesi (`POST /openSession`) mulai 15 menit sebelum jadwal hingga waktu selesai, dengan aturan satu Asprak hanya boleh memiliki satu sesi `open` pada satu waktu. Worker Node.js secara periodik (tiap menit) menutup sesi `open` yang melewati `endsAt + 10 menit` dan menandai sesi `scheduled` yang terlewat menjadi `missed`. Jika koneksi gagal saat membuka atau mengubah jadwal, `openSession.ts` / `scheduleActions.ts` menampilkan pesan error dan status sesi tetap aman di server.
+  Fitur ini menangani pengelolaan kelas praktikum, penjadwalan pertemuan satuan maupun pola mingguan, pergeseran jadwal, pembuatan sesi pengganti, serta pembukaan dan penutupan sesi secara real-time. Aktor yang terlibat adalah Aslab, Asprak, dan Praktikan. Aslab dapat membuat/mengedit kelas serta membuat pola jadwal mingguan melalui `POST /createSchedulePattern` (worker memeriksa bentrok lab dan Asprak secara transaksional). Asprak dan Aslab dapat menggeser jadwal (`POST /rescheduleSession`) atau membuat sesi pengganti (`POST /createReplacementSession`), serta membuka sesi (`POST /openSession`) mulai 15 menit sebelum jadwal hingga `endsAt`, dengan aturan satu Asprak hanya boleh memiliki satu sesi `open` pada satu waktu. Worker Node.js secara periodik (tiap menit) menutup sesi `open` tepat saat `endsAt` dan menandai sesi `scheduled` yang terlewat menjadi `missed`. Jika koneksi gagal saat membuka atau mengubah jadwal, `openSession.ts` / `scheduleActions.ts` menampilkan pesan error dan status sesi tetap aman di server.
 
 - **Komponen Utama:** `src/features/assistant/*` (`AssistantClassListScreen`, `AssistantClassFormScreen`, `AssistantSessionFormScreen`, `AssistantSessionDetailScreen`), `src/features/calendar/SchedulePatternScreen.tsx`, `src/app/CalendarScreen.tsx`, `src/services/sessionServer/openSession.ts`, `src/services/sessionServer/scheduleActions.ts`, `ppk-notification-server/src/scheduleActions.js`, `sessionActions.js`.
 
@@ -61,7 +61,7 @@ flowchart TD
     H --> I{"Validasi Window 15 Menit<br/>& Tidak Ada Sesi Open Lain?"}
     I -- "Gagal / Konflik" --> J["Response 403/404/409<br/>Tampilkan Banner Error"]
     I -- "Berhasil" --> K["Status Sesi = open<br/>Sync Real-Time ke Praktikan"]
-    K --> L["Worker Auto-Close Berjalan Tiap Menit<br/>(Tutup Setelah endsAt + 10 Menit)"]
+    K --> L["Worker Auto-Close Berjalan Tiap Menit<br/>(Tutup Tepat Saat endsAt)"]
     L --> M(["Selesai"])
 ```
 
@@ -71,6 +71,8 @@ flowchart TD
 
 - **Deskripsi Sistem:**  
   Fitur ini menangani proses presensi praktikan menggunakan QR Code dinamis dan verifikasi lokasi GPS (geofence), serta pengelolaan presensi manual/koreksi oleh Asprak. Aktor yang terlibat adalah Asprak dan Praktikan. Saat sesi berstatus `open`, Asprak membuka `AssistantSessionQrScreen` yang meminta token HMAC-SHA256 berdurasi 30 detik melalui `POST /issueAttendanceQr`. Praktikan memindai QR lewat `BarcodeScanScreen` (`expo-camera`), mengambil koordinat perangkat lewat `expo-location`, lalu mengirimkannya ke `POST /submitQrCheckIn`. Worker memverifikasi tanda tangan dan masa berlaku token QR, keanggotaan praktikan, status izin (`leave_approved`), jarak haversine terhadap koordinat & radius lab, akurasi GPS, serta ketepatan waktu (`ontime` atau `late` + penerbitan denda otomatis jika melewati toleransi). Jika perangkat praktikan bermasalah, Asprak dapat melakukan absen manual (`POST /manualCheckIn`), membatalkan absen (`POST /cancelAttendance`), atau mengoreksi ketepatan waktu (`POST /correctAttendance`) yang otomatis menyesuaikan tagihan denda di Firestore.
+
+> **Catatan state 2026-12-04:** Issue #91 (QR 15 menit) sudah ditutup dan perubahan tampilan/`functions/attendanceQr.cjs` sudah masuk, tetapi worker `ppk-notification-server` masih memakai slot 30 detik. Sampai worker diselaraskan, QR yang ditampilkan akan kedaluwarsa dalam ±30 detik.
 
 - **Komponen Utama:** `src/features/assistant/AssistantSessionQrScreen.tsx`, `AssistantAttendanceRosterScreen.tsx`, `src/features/checkin/*` (`BarcodeScanScreen`, `StudentCheckInScreen`), `src/services/firestore/attendanceQrService.ts`, `src/services/sessionServer/attendanceActions.ts`, `src/domain/geofenceRules.ts`, `ppk-notification-server/src/backendActions.js`, `attendanceActions.js`.
 
@@ -158,9 +160,9 @@ flowchart TD
 ### Fitur 6: Denda Keterlambatan, Pembayaran Midtrans, & Riwayat Transaksi
 
 - **Deskripsi Sistem:**  
-  Fitur ini menangani penagihan denda akibat keterlambatan presensi, proses pembayaran non-tunai menggunakan Midtrans Snap Sandbox, verifikasi webhook server-to-server, dan pencatatan riwayat transaksi. Aktor yang terlibat adalah Praktikan, Worker Node.js, dan Midtrans Sandbox. Praktikan melihat daftar tagihan pada `StudentFineListScreen` dan rinciannya di `StudentFineDetailScreen`. Saat menekan bayar, aplikasi memanggil `POST /createFineCheckout`. Worker membuat atau menggunakan kembali order `pending` di `payment_transactions` dan memanggil Midtrans Snap API untuk mendapatkan `redirectUrl`. Setelah praktikan menyelesaikan pembayaran di halaman Midtrans, status tagihan **tidak** diubah oleh aplikasi mobile, melainkan oleh Midtrans yang memanggil `POST /webhooks/midtrans`. Worker memverifikasi signature SHA-512, mengecek status resmi ke Midtrans Status API, mencocokkan nominal, lalu memperbarui `payment_transactions` dan `fines` secara idempoten dalam transaksi Firestore.
+  Fitur ini menangani penagihan denda akibat keterlambatan presensi, proses pembayaran non-tunai menggunakan Midtrans Snap Sandbox, verifikasi webhook server-to-server, sinkronisasi status, dan pencatatan riwayat transaksi. Aktor yang terlibat adalah Praktikan, Worker Node.js, dan Midtrans Sandbox. Praktikan melihat daftar tagihan pada `StudentFineListScreen` dan rinciannya di `StudentFineDetailScreen`. Saat menekan bayar, aplikasi memanggil `POST /createFineCheckout`. Worker membuat `order_id` yang selalu ≤50 karakter (fungsi `midtransOrderId`), menyimpan transaksi `pending` di `payment_transactions/{orderId}`, dan menautkannya ke `fines/{fineId}.paymentOrderId`. Bila masih ada order `pending` dengan halaman Snap yang belum kedaluwarsa (60 menit), worker mengembalikan order yang sama sehingga ketuk ganda tidak membuat transaksi baru. Halaman Snap dibuka di browser dalam aplikasi; setelah browser ditutup, aplikasi memanggil `POST /syncFinePayment` untuk meminta worker mengecek status resmi. Midtrans juga memanggil `POST /webhooks/midtrans`; worker memverifikasi signature SHA-512, mengambil status resmi dari Midtrans Status API, mencocokkan nominal, lalu memperbarui `payment_transactions` dan `fines` secara idempoten. Status `success` tidak pernah turun, denda yang sudah dibebaskan tidak berubah menjadi lunas (ditandai `reconciliation`), dan transaksi yang tidak menerima webhook disapu tiap 5 menit. Pembebasan denda saat transaksi masih `pending` membatalkan order ke Midtrans tanpa mengirim notifikasi gagal.
 
-- **Komponen Utama:** `src/features/fines/*` (`StudentFineListScreen`, `StudentFineDetailScreen`, `StudentPaymentHistoryScreen`), `src/services/firestore/fineService.ts`, `paymentService.ts`, `src/domain/fineRules.ts`, `ppk-notification-server/src/backendActions.js` (`createFineCheckout`, `midtransWebhook`).
+- **Komponen Utama:** `src/features/fines/*` (`StudentFineListScreen`, `StudentFineDetailScreen`, `StudentPaymentHistoryScreen`, `useFineCheckout.ts`), `src/services/firestore/fineService.ts`, `paymentService.ts` (`createFineCheckout`, `syncFinePayment`), `src/domain/fineRules.ts`, `finePayment.ts`, `ppk-notification-server/src/backendActions.js` (`createFineCheckout`, `syncFinePayment`, `cancelWaivedFinePayment`, `sweepPendingPayments`, `midtransWebhook`), `src/paymentRules.js`.
 
 - **Flowchart Fitur 6:**
 
@@ -168,16 +170,20 @@ flowchart TD
 flowchart TD
     A(["Mulai"]) --> B["Praktikan Buka Daftar / Detail Denda<br/>(Status = unpaid)"]
     B --> C["Tekan Bayar → POST /createFineCheckout"]
-    C --> D["Worker Buat Transaksi Pending &<br/>Request Midtrans Snap Redirect URL"]
-    D --> E{"Snap URL Berhasil?"}
-    E -- "Gagal" --> F["Catat Transaksi Failed +<br/>Tampilkan Pesan Error"]
-    E -- "Berhasil" --> G["Buka Midtrans Snap Redirect URL<br/>Praktikan Lakukan Pembayaran"]
-    G --> H["Midtrans Kirim Callback ke<br/>POST /webhooks/midtrans"]
-    H --> I{"Signature Valid &<br/>Nominal Cocok?"}
-    I -- "Tidak" --> J["Tolak Webhook (403 / Abaikan)"]
-    I -- "Ya" --> K["Update payment_transactions & fines<br/>Menjadi paid (Idempoten)"]
-    K --> L["Worker Kirim Notifikasi Pembayaran<br/>& UI Update Real-Time"]
-    L --> M(["Selesai"])
+    C --> D{"Order pending dengan<br/>redirectUrl masih berlaku?"}
+    D -- "Ya" --> F["Pakai Ulang orderId & redirectUrl"]
+    D -- "Tidak" --> E["Worker Buat order_id ≤50 Karakter<br/>+ Request Snap Redirect URL"]
+    E -- "Gagal" --> G["Transaksi Failed +<br/>Tampilkan Pesan Error"]
+    E -- "Berhasil" --> F
+    F --> H["Buka Midtrans Snap<br/>Praktikan Lakukan Pembayaran"]
+    H --> I["Browser Ditutup →<br/>POST /syncFinePayment"]
+    H --> J["Midtrans Kirim Callback →<br/>POST /webhooks/midtrans"]
+    I --> K{"Status Resmi &<br/>Nominal Cocok?"}
+    J --> K
+    K -- "Tidak" --> L["Tolak / Abaikan"]
+    K -- "Ya" --> M["Update payment_transactions & fines<br/>(Idempoten, success Tidak Turun)"]
+    M --> N["Notifikasi Pembayaran<br/>& UI Update Real-Time"]
+    N --> O(["Selesai"])
 ```
 
 ---

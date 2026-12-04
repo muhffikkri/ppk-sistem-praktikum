@@ -1,8 +1,8 @@
 # Dokumentasi API & Contoh Response Endpoint
 
 > **Status dokumen**: State terkini berdasarkan source code aplikasi (`ppk-sistem-praktikum`) dan worker server (`ppk-notification-server`).  
-> **Tanggal pembaruan**: 2026-12-02  
-> **Sumber**: `ppk-notification-server/src/index.js`, `backendActions.js`, `scheduleActions.js`, `attendanceActions.js`, `enrollmentActions.js`, serta `ppk-sistem-praktikum/src/services/sessionServer/*` dan `src/services/firestore/*`.
+> **Tanggal pembaruan**: 2026-12-04  
+> **Sumber**: `ppk-notification-server/src/index.js`, `backendActions.js`, `paymentRules.js`, `scheduleActions.js`, `attendanceActions.js`, `enrollmentActions.js`, serta `ppk-sistem-praktikum/src/services/sessionServer/*` dan `src/services/firestore/*`.
 
 ---
 
@@ -35,10 +35,13 @@ Di aplikasi mobile, seluruh endpoint worker (kecuali `/openSession` yang memakai
 | 17 | `POST /deleteLabSafely` | Bearer Firebase ID Token | `lab_assistant` | Hapus lab jika tidak dirujuk kelas/sesi |
 | 18 | `POST /getAslabAttendanceAnalytics` | Bearer Firebase ID Token | `lab_assistant` | Agregasi analitik presensi lintas lab & tren harian |
 | 19 | `POST /getAslabAttendanceRoster` | Bearer Firebase ID Token | `lab_assistant` | Roster detail presensi & izin satu sesi |
-| 20 | `POST /createFineCheckout` | Bearer Firebase ID Token | `student` (pemilik denda) | Buat transaksi checkout Midtrans Snap |
-| 21 | `POST /webhooks/midtrans` | Midtrans SHA-512 Signature | Server Midtrans | Terima notifikasi pembayaran & perbarui status denda |
+| 20 | `POST /createFineCheckout` | Bearer Firebase ID Token | `student` (pemilik denda) | Buat atau pakai ulang checkout Midtrans Snap |
+| 21 | `POST /syncFinePayment` | Bearer Firebase ID Token | `student` (pemilik denda) | Sinkronkan status pembayaran dari Midtrans setelah kembali dari Snap |
+| 22 | `POST /webhooks/midtrans` | Midtrans SHA-512 Signature | Server Midtrans | Terima notifikasi pembayaran & perbarui status denda |
 
 > **Catatan endpoint client-side fallback:** Di `src/services/firestore/assignableUserService.ts`, terdapat fallback ke `POST /listAssignableUsers` jika query Firestore `users` ditolak rules, namun endpoint tersebut tidak disediakan oleh `ppk-notification-server` saat ini (UI tetap berjalan dengan fallback pencarian lokal & input email/NIM langsung).
+
+> **Aksi internal (bukan HTTP):** `sweepPendingPayments()` dijalankan worker tiap 5 menit untuk transaksi `pending` yang lebih tua dari 10 menit, dan `cancelWaivedFinePayment()` dipanggil aksi pembebasan denda. Keduanya memakai jalur yang sama dengan `/syncFinePayment`, sehingga bentuk respons tidak diekspos ke aplikasi.
 
 ---
 
@@ -101,11 +104,12 @@ Di aplikasi mobile, seluruh endpoint worker (kecuali `/openSession` yang memakai
     "fines": 5
   },
   "lastQueueAt": "2026-12-02T00:00:00.000Z",
-  "lastSessionCloseAt": "2026-12-02T00:00:00.000Z"
+  "lastSessionCloseAt": "2026-12-02T00:00:00.000Z",
+  "lastPaymentSweepAt": "2026-12-02T00:05:00.000Z"
 }
 ```
 
-**Penjelasan Atribut:** Dipakai untuk memantau kesiapan listener Firestore pada worker, jumlah dokumen aktif yang dipantau di memori, serta waktu eksekusi terakhir antrean push dan auto-close sesi.
+**Penjelasan Atribut:** Dipakai untuk memantau kesiapan listener Firestore pada worker, jumlah dokumen aktif yang dipantau di memori, serta waktu eksekusi terakhir antrean push, auto-close sesi, dan penyapu transaksi pembayaran.
 
 ---
 
@@ -174,6 +178,8 @@ Kemungkinan `reason` lain: `session_not_found` (404), `forbidden` (403), `invali
 ```
 
 **Penjelasan Atribut:** `token` berisi `{sessionId}.{slotMs}.{hmacSha256}` yang berganti setiap 30 detik. `expiresAt` dipakai UI untuk menghitung mundur rotasi QR berikutnya.
+
+> **Catatan state 2026-12-04:** Perubahan durasi QR menjadi 15 menit (issue #91) sudah diterapkan di `functions/attendanceQr.cjs` dan tampilan `AssistantSessionQrScreen`, tetapi worker `ppk-notification-server` yang dipanggil aplikasi masih menerbitkan token slot 30 detik (`QR_SLOT_MS`). Kedua implementasi perlu diselaraskan sebelum rilis; dokumen ini mengikuti perilaku worker saat ini.
 
 #### Contoh Response Gagal (`409 Conflict`)
 
@@ -908,7 +914,7 @@ Kemungkinan `reason` lain: `invalid_qr`, `session_not_found`, `invalid_status`, 
 
 ```json
 {
-  "fineId": "ses_pbd_a1_01_uidPraktikan01"
+  "fineId": "fine_ses_pbd_a1_01_uidPraktikan01"
 }
 ```
 
@@ -919,11 +925,18 @@ Kemungkinan `reason` lain: `invalid_qr`, `session_not_found`, `invalid_status`, 
   "ok": true,
   "data": {
     "ok": true,
-    "orderId": "fine_ses_pbd_a1_01_uidPraktikan01_1764633600000",
+    "orderId": "fine_mx8fkqjz_c93a6f58a9b0cb9e8eea8217",
     "redirectUrl": "https://app.sandbox.midtrans.com/snap/v4/redirection/abc123"
   }
 }
 ```
+
+**Penjelasan Atribut:**
+
+- `orderId` dibuat oleh worker (`midtransOrderId`) dan selalu ≤50 karakter karena Midtrans menolak `transaction_details.order_id` yang lebih panjang. ID `fineId` lengkap tidak dipakai langsung sebagai `order_id`.
+- `payment_transactions/{orderId}` menyimpan `fineId`, `studentId`, `amount`, `status` (`pending`/`success`/`failed`), `snapRedirectUrl`, `midtransTransactionId`, `paymentType`, dan `failureReason`. `fines/{fineId}.paymentOrderId` menunjuk order aktif.
+- Bila denda masih punya order `pending` dengan halaman Snap yang belum kedaluwarsa (60 menit), worker mengembalikan `orderId` dan `redirectUrl` yang sama, sehingga ketuk ganda tidak membuat transaksi baru.
+- Bila halaman Snap sudah kedaluwarsa atau belum sempat dibuat, worker memverifikasi order lama ke Midtrans terlebih dahulu, lalu memutuskan apakah perlu order baru.
 
 #### Contoh Response Gagal (`409 Conflict` / `403 Forbidden`)
 
@@ -935,11 +948,54 @@ Kemungkinan `reason` lain: `invalid_qr`, `session_not_found`, `invalid_status`, 
 }
 ```
 
-**Penanganan di Aplikasi Mobile:** Dipanggil oleh `createFineCheckout(fineId)` di `src/services/firestore/paymentService.ts` dari `StudentFineDetailScreen`. Aplikasi membuka `redirectUrl` ke Midtrans Snap Sandbox dan menunggu pembaruan status real-time dari Firestore (yang diperbarui oleh webhook backend).
+Kemungkinan `reason` lain: `not-found`, `permission-denied` (bukan pemilik denda), `payment_failed` (Snap menolak permintaan; transaksi ditandai `failed` dan `paymentOrderId` dibersihkan sehingga bisa dicoba lagi).
+
+**Penanganan di Aplikasi Mobile:** Dipanggil oleh `createFineCheckout(fineId)` di `src/services/firestore/paymentService.ts` dari `StudentFineDetailScreen`. Aplikasi membuka `redirectUrl` ke Midtrans Snap Sandbox, lalu selalu memanggil `/syncFinePayment` setelah browser ditutup.
 
 ---
 
-### 3.21 Endpoint Webhook Midtrans (`webhooks/midtrans`)
+### 3.21 Endpoint Sinkronisasi Status Pembayaran (`syncFinePayment`)
+
+- **Method & URL:** `POST /syncFinePayment`
+- **Headers:** `Content-Type: application/json` | `Accept: application/json` | `Authorization: Bearer <Firebase ID Token>`
+
+#### Contoh Request Body (JSON)
+
+```json
+{
+  "fineId": "fine_ses_pbd_a1_01_uidPraktikan01"
+}
+```
+
+#### Contoh Response Sukses (`200 OK`)
+
+```json
+{
+  "ok": true,
+  "data": {
+    "ok": true,
+    "fineStatus": "paid"
+  }
+}
+```
+
+**Penjelasan Atribut:** `fineStatus` adalah status denda setelah sinkronisasi (`unpaid`, `paid`, atau `waived`). Worker membaca `fines/{fineId}.paymentOrderId`, mengambil status resmi Midtrans, lalu menerapkan perubahan yang sama seperti webhook (idempoten). Respons ini hanya memicu pengecekan; tampilan tetap membaca `payment_transactions` dan `fines` lewat listener Firestore.
+
+#### Contoh Response Gagal (`403 Forbidden` / `404 Not Found`)
+
+```json
+{
+  "ok": false,
+  "reason": "permission-denied",
+  "message": "Bukan tagihan Anda."
+}
+```
+
+**Penanganan di Aplikasi Mobile:** Dipanggil oleh `syncFinePayment(fineId)` di `src/services/firestore/paymentService.ts` dari `useFineCheckout` setiap kali pengguna kembali dari halaman Snap atau menekan tombol cek status. Ini menutup kasus webhook yang belum sampai (mis. server tunnel mati).
+
+---
+
+### 3.22 Endpoint Webhook Midtrans (`webhooks/midtrans`)
 
 - **Method & URL:** `POST /webhooks/midtrans`
 - **Pemanggil:** Midtrans Server-to-Server (bukan aplikasi mobile)
@@ -949,10 +1005,14 @@ Kemungkinan `reason` lain: `invalid_qr`, `session_not_found`, `invalid_status`, 
 
 ```json
 {
-  "order_id": "fine_ses_pbd_a1_01_uidPraktikan01_1764633600000",
+  "order_id": "fine_mx8fkqjz_c93a6f58a9b0cb9e8eea8217",
   "status_code": "200",
   "gross_amount": "10000.00",
-  "signature_key": "sha512(order_id + status_code + gross_amount + serverKey)"
+  "signature_key": "sha512(order_id + status_code + gross_amount + serverKey)",
+  "transaction_status": "settlement",
+  "transaction_id": "midtrans-1",
+  "payment_type": "qris",
+  "settlement_time": "2026-12-02T10:00:00.000Z"
 }
 ```
 
@@ -964,7 +1024,7 @@ Kemungkinan `reason` lain: `invalid_qr`, `session_not_found`, `invalid_status`, 
 }
 ```
 
-#### Contoh Response Gagal (`403 Forbidden` / `400 Bad Request`)
+#### Contoh Response Gagal (`403 Forbidden`)
 
 ```json
 {
@@ -973,4 +1033,4 @@ Kemungkinan `reason` lain: `invalid_qr`, `session_not_found`, `invalid_status`, 
 }
 ```
 
-**Mekanisme Backend:** Worker memverifikasi `signature_key`, memanggil Midtrans Status API (`GET /v2/{orderId}/status`), mencocokkan nominal transaksi, memperbarui `payment_transactions/{orderId}` dan `fines/{fineId}` secara idempoten dalam satu transaksi Firestore, lalu mengirim notifikasi `payment_success` / `payment_failed` ke inbox & Expo Push Service.
+**Mekanisme Backend:** Worker memverifikasi `signature_key` dengan SHA-512(`order_id` + `status_code` + `gross_amount` + ServerKey) secara timing-safe. Isi notifikasi tidak dipercaya: worker selalu mengambil status resmi dari Midtrans Status API (`GET /v2/{orderId}/status`) dan mencocokkan nominal. Perubahan `payment_transactions/{orderId}` dan `fines/{fineId}` diterapkan idempoten dalam satu transaksi Firestore: status tidak pernah turun dari `success`; denda yang sudah `waived` tidak berubah menjadi `paid` (transaksi ditandai `reconciliation: paid_after_waived`); pembayaran ganda ditandai `reconciliation: duplicate_payment`; transaksi gagal membersihkan `paymentOrderId` bila masih menunjuk order tersebut. Notifikasi `payment_success` / `payment_failed` dikirim langsung dari aksi server (kecuali pembatalan karena denda dibebaskan), bukan dari listener `payment_transactions`.
