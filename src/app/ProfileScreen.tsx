@@ -48,12 +48,6 @@ export function ProfileScreen({ navigation }: Props) {
 
   const isAssistant = isAssistantRole(user?.role);
   const roleLabel = ROLE_LABEL[user?.role ?? 'student'];
-  const roleAccent =
-    user?.role === 'lab_assistant'
-      ? 'aslab'
-      : user?.role === 'assistant'
-        ? 'asisten'
-        : 'praktikan';
   const displayName = user?.displayName ?? 'Pengguna';
   const email = user?.email ?? '-';
   const activeError = localError ?? error;
@@ -126,7 +120,7 @@ export function ProfileScreen({ navigation }: Props) {
 
   return (
     <Screen>
-      <Header title="Profil" accent={roleAccent} />
+      <Header title="Profil" />
 
       {activeError ? (
         <Banner

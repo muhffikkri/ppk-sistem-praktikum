@@ -7,6 +7,7 @@ import type { AslabScheduleFilter } from '../../domain/aslabScheduleRules';
 import type { Session } from '../../domain/types';
 import { formatTimeRange } from '../../shared/format/date';
 import {
+  Button,
   Card,
   CardContent,
   CardHeader,
@@ -48,9 +49,6 @@ const STATE: Record<
   empty: { label: 'Kosong', tone: 'neutral' },
 };
 
-/** Batas sederhana untuk menandai lab dengan peserta banyak. */
-const DENSE_PARTICIPANT_LIMIT = 20;
-
 /** Jadwal Aslab: lab sebagai blok utama, sesi di dalamnya bisa dibuka. */
 export function AslabScheduleScreen({ navigation }: Props) {
   const [filter, setFilter] = useState<AslabScheduleFilter>('today');
@@ -65,9 +63,26 @@ export function AslabScheduleScreen({ navigation }: Props) {
       <View style={styles.feed}>
         <Header
           title="Jadwal"
-          accent="praktikum"
-          description="Sesi per laboratorium dengan konteks asprak dan peserta"
+          description="Sesi per lab, lengkap dengan Asprak dan peserta"
         />
+        <View style={styles.actionRow}>
+          <View style={styles.actionButton}>
+            <Button
+              label="Pola jadwal"
+              icon="add-outline"
+              onPress={() => navigation.navigate('SchedulePattern', {})}
+              accessibilityHint="Membuat sesi mingguan untuk satu kelas"
+            />
+          </View>
+          <View style={styles.actionButton}>
+            <Button
+              label="Kelola kelas"
+              variant="outline"
+              onPress={() => navigation.navigate('AssistantClassList')}
+              accessibilityHint="Mengelola kelas dan peserta praktikum"
+            />
+          </View>
+        </View>
         <SegmentedControl
           options={FILTER_OPTIONS}
           value={filter}
@@ -86,18 +101,31 @@ export function AslabScheduleScreen({ navigation }: Props) {
           <EmptyState
             icon="calendar-outline"
             title="Belum ada jadwal"
-            description="Tidak ada sesi pada rentang ini. Coba filter lain untuk melihat jadwal lab."
+            description="Tidak ada sesi pada rentang ini"
+            action={
+              filter !== 'all' ? (
+                <Button
+                  label="Tampilkan semua"
+                  variant="outline"
+                  onPress={() => setFilter('all')}
+                />
+              ) : undefined
+            }
           />
         ) : (
           <>
             <SectionHeader
-              title={`${summary.sessionCount} sesi · ${summary.overlapCount} bentrok`}
+              title={
+                summary.overlapCount > 0
+                  ? `${summary.sessionCount} sesi · ${summary.overlapCount} bentrok`
+                  : `${summary.sessionCount} sesi`
+              }
             />
             {summary.groups.map((group) => {
               const state = STATE[group.state];
               const meta = [
                 group.building || 'Lokasi belum diisi',
-                `${group.assistantCount} asprak`,
+                `${group.assistantCount} Asprak`,
                 `${group.participantCount} peserta`,
               ].join(' · ');
               return (
@@ -112,20 +140,11 @@ export function AslabScheduleScreen({ navigation }: Props) {
                     <Text variant="caption" tone="muted" numberOfLines={2}>
                       {meta}
                     </Text>
-                    <View style={styles.flags}>
-                      {group.overlapCount > 0 ? (
-                        <StatusBadge
-                          label={`${group.overlapCount} jadwal bentrok`}
-                          tone="pink"
-                        />
-                      ) : null}
-                      {group.participantCount >= DENSE_PARTICIPANT_LIMIT ? (
-                        <StatusBadge label="Peserta banyak" tone="lime" />
-                      ) : null}
-                      {group.state === 'empty' ? (
-                        <StatusBadge label="Belum ada peserta" tone="neutral" />
-                      ) : null}
-                    </View>
+                    {group.overlapCount > 0 ? (
+                      <Text variant="captionStrong" tone="danger">
+                        {`${group.overlapCount} jadwal bentrok`}
+                      </Text>
+                    ) : null}
                     {group.sessions.map((session: Session) => (
                       <ListRow
                         key={session.id}
@@ -143,7 +162,7 @@ export function AslabScheduleScreen({ navigation }: Props) {
                     ))}
                     {group.sessions.length === 0 ? (
                       <Text variant="caption" tone="muted">
-                        {'Belum ada sesi pada rentang ini.'}
+                        Belum ada sesi pada rentang ini
                       </Text>
                     ) : null}
                   </CardContent>
@@ -159,5 +178,6 @@ export function AslabScheduleScreen({ navigation }: Props) {
 
 const styles = StyleSheet.create({
   feed: { gap: spacing.xl },
-  flags: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+  actionRow: { flexDirection: 'row', gap: spacing.sm },
+  actionButton: { flex: 1 },
 });

@@ -488,8 +488,10 @@ service cloud.firestore {
     }
 
     // 7. Transaksi Pembayaran (Sprint 4, P4/backend only)
+    // Dibaca Praktikan pemiliknya dan Aslab (dashboard keuangan); Asprak tidak
+    // mengelola denda maupun pembayaran (proses bisnis §3).
     match /payment_transactions/{orderId} {
-      allow read: if isAssistant()
+      allow read: if isAslab()
         || (isStudent() && resource.data.studentId == request.auth.uid);
       allow create, update, delete: if false;
     }

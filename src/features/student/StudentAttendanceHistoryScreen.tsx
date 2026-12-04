@@ -106,8 +106,7 @@ export function StudentAttendanceHistoryScreen({ navigation }: Props) {
       header={
         <>
           <Header
-            title="Riwayat"
-            accent="kehadiran"
+            title="Riwayat kehadiran"
           />
           <Stack gap="sm">
             <AttendanceSummary

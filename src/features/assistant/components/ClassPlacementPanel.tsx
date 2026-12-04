@@ -12,7 +12,7 @@ import {
   placementMessage,
   type PlacementRequest,
 } from '../../../services/sessionServer/enrollment';
-import { Banner, Button, spacing, TextField } from '../../../shared/ui';
+import { Banner, Button, spacing, Text, TextField } from '../../../shared/ui';
 import { useAssistantSessionsViewModel } from '../../../state';
 
 type Props = { classId: string };
@@ -68,57 +68,67 @@ export function ClassPlacementPanel({ classId }: Props) {
 
   return (
     <View style={styles.panel}>
-      <TextField
-        label="Email atau NIM Praktikan"
-        value={identifiers}
-        onChangeText={setIdentifiers}
-        placeholder="Satu per baris, atau pisahkan dengan koma"
-        autoCapitalize="none"
-        autoCorrect={false}
-        multiline
-        editable={!busy}
-      />
-      <Button
-        label="Tempatkan"
-        variant="outline"
-        disabled={!identifiers.trim() || busy}
-        loading={busy}
-        onPress={placeList}
-      />
-      <View style={styles.row}>
-        <View style={styles.cell}>
-          <TextField
-            label="Kelas kuliah"
-            value={studentClass}
-            onChangeText={setStudentClass}
-            placeholder="A"
-            autoCapitalize="characters"
-            autoCorrect={false}
-            editable={!busy}
-          />
-        </View>
-        <View style={styles.cell}>
-          <TextField
-            label="Angkatan"
-            value={cohort}
-            onChangeText={setCohort}
-            placeholder="2023"
-            keyboardType="number-pad"
-            maxLength={4}
-            editable={!busy}
-          />
-        </View>
+      <View style={styles.method}>
+        <Text variant="captionStrong">Per Praktikan</Text>
+        <TextField
+          label="Email atau NIM Praktikan"
+          value={identifiers}
+          onChangeText={setIdentifiers}
+          placeholder="Satu per baris, atau pisahkan dengan koma"
+          autoCapitalize="none"
+          autoCorrect={false}
+          multiline
+          editable={!busy}
+        />
+        <Button
+          label="Tempatkan"
+          variant="outline"
+          disabled={!identifiers.trim() || busy}
+          loading={busy}
+          onPress={placeList}
+        />
       </View>
-      <Button
-        label="Tempatkan satu angkatan"
-        variant="outline"
-        disabled={!studentClass.trim() || !cohort.trim() || busy}
-        onPress={placeGroup}
-      />
+      <View style={styles.method}>
+        <Text variant="captionStrong">Per kelas kuliah dan angkatan</Text>
+        <View style={styles.row}>
+          <View style={styles.cell}>
+            <TextField
+              label="Kelas kuliah"
+              value={studentClass}
+              onChangeText={setStudentClass}
+              placeholder="A"
+              autoCapitalize="characters"
+              autoCorrect={false}
+              editable={!busy}
+            />
+          </View>
+          <View style={styles.cell}>
+            <TextField
+              label="Angkatan"
+              value={cohort}
+              onChangeText={setCohort}
+              placeholder="2023"
+              keyboardType="number-pad"
+              maxLength={4}
+              editable={!busy}
+            />
+          </View>
+        </View>
+        <Button
+          label="Tempatkan satu angkatan"
+          variant="outline"
+          disabled={!studentClass.trim() || !cohort.trim() || busy}
+          onPress={placeGroup}
+        />
+      </View>
       {notice ? (
         <Banner
           tone={notice.tone}
-          title={notice.tone === 'success' ? 'Penempatan' : 'Gagal'}
+          title={
+            notice.tone === 'success'
+              ? 'Praktikan ditempatkan'
+              : 'Penempatan gagal'
+          }
           message={notice.message}
         />
       ) : null}
@@ -127,7 +137,8 @@ export function ClassPlacementPanel({ classId }: Props) {
 }
 
 const styles = StyleSheet.create({
-  panel: { gap: spacing.sm },
+  panel: { gap: spacing.xl },
+  method: { gap: spacing.sm },
   row: { flexDirection: 'row', gap: spacing.sm },
   cell: { flex: 1 },
 });

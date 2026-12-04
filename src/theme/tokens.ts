@@ -178,13 +178,6 @@ export const typography = {
     lineHeight: 34,
     letterSpacing: -0.84, // -0.03em editorial
   },
-  // Italic accent fragment inside a display title (max once per screen).
-  displayAccent: {
-    fontFamily: fontFamily.displayItalic,
-    fontSize: 28,
-    lineHeight: 34,
-    letterSpacing: -0.84,
-  },
   displayHero: {
     fontFamily: fontFamily.display,
     fontSize: 30,
@@ -194,7 +187,8 @@ export const typography = {
   // Ukuran hero editorial pada landing screen, dipakai sebagai override
   // fontSize pada variant display/displayAccent.
   displayLanding: {
-    fontSize: 50,
+    fontSize: 44,
+    lineHeight: 52,
   },
   title: {
     fontFamily: fontFamily.displaySemibold,
@@ -237,12 +231,11 @@ export const typography = {
     lineHeight: 38,
     letterSpacing: -0.8,
   },
+  // Sentence case: uppercase with wide tracking reads as template chrome.
   brandSubtitle: {
-    fontFamily: fontFamily.sansBold,
-    fontSize: 11,
-    lineHeight: 15,
-    letterSpacing: 1.0,
-    textTransform: 'uppercase',
+    fontFamily: fontFamily.sansMedium,
+    fontSize: 12,
+    lineHeight: 16,
   },
   label: {
     fontFamily: fontFamily.sansMedium,
@@ -259,11 +252,10 @@ export const typography = {
     fontSize: 12,
     lineHeight: 16,
   },
+  // Small label above a value; sentence case, no tracking.
   overline: {
-    fontFamily: fontFamily.sansBold,
-    fontSize: 10,
-    lineHeight: 14,
-    letterSpacing: 0.8, // 0.08em
-    textTransform: 'uppercase',
+    fontFamily: fontFamily.sansSemibold,
+    fontSize: 12,
+    lineHeight: 16,
   },
 } as const;

@@ -1,11 +1,9 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useEffect, useState } from 'react';
-import { Linking } from 'react-native';
 
 import type { RootStackParamList } from '../../app/navigation';
 import type { Fine } from '../../domain/types';
 import { subscribeFine } from '../../services/firestore/fineSubscriptionService';
-import { createFineCheckout } from '../../services/firestore/paymentService';
 import { useAuth } from '../../state';
 import {
   Banner,
@@ -21,8 +19,15 @@ import {
   Text,
   BackButton,
 } from '../../shared/ui';
-import { fineStatusLabel, fineStatusTone, formatRupiah } from './fineFormat';
+import {
+  fineStatusLabel,
+  fineStatusTone,
+  formatRupiah,
+  paymentFailureLabel,
+} from './fineFormat';
+import { finePaymentState } from '../../domain/finePayment';
 import { formatSessionDate } from '../student/formatters';
+import { useFineCheckout } from './useFineCheckout';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'StudentFineDetail'>;
 
@@ -32,9 +37,15 @@ export function StudentFineDetailScreen({ navigation, route }: Props) {
   const [fine, setFine] = useState<Fine | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [paying, setPaying] = useState(false);
-  const [payError, setPayError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
+  const checkout = useFineCheckout(fineId, user?.uid);
+  const payState = fine ? finePaymentState(fine, checkout.latest) : null;
+  const payLabel =
+    payState === 'awaiting'
+      ? 'Lanjutkan pembayaran'
+      : payState === 'retry'
+        ? 'Bayar ulang'
+        : 'Bayar sekarang';
 
   useEffect(() => {
     if (!user) return;
@@ -61,19 +72,6 @@ export function StudentFineDetailScreen({ navigation, route }: Props) {
     setLoading(true);
     setError(null);
     setRetry((v) => v + 1);
-  };
-
-  const onPay = async () => {
-    if (!fine || paying || fine.status !== 'unpaid') return;
-    setPaying(true);
-    setPayError(null);
-    const result = await createFineCheckout(fine.id);
-    setPaying(false);
-    if (!result.ok) {
-      setPayError(result.message);
-      return;
-    }
-    await Linking.openURL(result.data.redirectUrl);
   };
 
   return (
@@ -116,20 +114,54 @@ export function StudentFineDetailScreen({ navigation, route }: Props) {
             </CardContent>
           </Card>
 
-          {payError ? (
+          {checkout.error ? (
             <Banner
               tone="danger"
-              title="Pembayaran gagal dimulai"
-              message={payError}
+              title="Pembayaran belum bisa diproses"
+              message={checkout.error}
+            />
+          ) : null}
+
+          {checkout.latestError ? (
+            <Banner
+              tone="warning"
+              title="Status pembayaran belum termuat"
+              message={checkout.latestError}
+            />
+          ) : null}
+
+          {payState === 'awaiting' ? (
+            <Banner
+              tone="warning"
+              title="Menunggu pembayaran"
+              message="Selesaikan pembayaran di halaman Midtrans. Status diperbarui setelah pembayaran diverifikasi."
+            />
+          ) : null}
+
+          {payState === 'retry' && checkout.latest ? (
+            <Banner
+              tone="danger"
+              title="Pembayaran gagal"
+              message={`${paymentFailureLabel(checkout.latest.failureReason)} Kamu bisa membayar ulang.`}
             />
           ) : null}
 
           {fine.status === 'unpaid' ? (
             <Button
-              label={paying ? 'Menyiapkan pembayaran…' : 'Bayar sekarang'}
-              onPress={onPay}
-              loading={paying}
-              disabled={paying}
+              label={checkout.paying ? 'Menyiapkan pembayaran…' : payLabel}
+              onPress={checkout.pay}
+              loading={checkout.paying}
+              disabled={checkout.paying || checkout.checking}
+            />
+          ) : null}
+
+          {payState === 'awaiting' ? (
+            <Button
+              label={checkout.checking ? 'Mengecek status…' : 'Cek status'}
+              variant="outline"
+              onPress={checkout.checkStatus}
+              loading={checkout.checking}
+              disabled={checkout.paying || checkout.checking}
             />
           ) : null}
 
@@ -145,7 +177,9 @@ export function StudentFineDetailScreen({ navigation, route }: Props) {
             <Banner
               tone="warning"
               title="Tagihan dibebaskan"
-              message="Denda ini dibebaskan sesuai keputusan izin."
+              message={
+                fine.waiveReason ?? fine.waivedReason ?? 'Denda ini dibebaskan.'
+              }
             />
           ) : null}
 

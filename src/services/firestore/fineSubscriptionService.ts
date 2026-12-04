@@ -55,7 +55,9 @@ export function subscribeStudentFines(
   const q = query(
     collection(db, 'fines'),
     where('studentId', '==', uid),
-    orderBy('issuedAt', 'desc'),
+    // Worker dan seed hanya menulis `createdAt`; orderBy pada field yang tidak
+    // ada membuat Firestore membuang dokumen itu dari hasil query.
+    orderBy('createdAt', 'desc'),
   );
   return onSnapshot(
     q,

@@ -17,6 +17,7 @@ import {
   IconButton,
   Screen,
   spacing,
+  Text,
   TextField,
   BackButton,
 } from '../../shared/ui';
@@ -126,10 +127,18 @@ export function RegisterScreen({ navigation }: Props) {
     <Screen withDock={false}>
       <BackButton onPress={leaveScreen} />
 
+      <View style={styles.titleBlock}>
+        <Text variant="display">Daftar</Text>
+        <Text variant="body" tone="muted">
+          Kelas kuliah dan angkatan dipakai untuk menempatkan Anda ke kelas
+          praktikum
+        </Text>
+      </View>
+
       {!isFirebaseConfigured ? (
         <Banner
           title="Konfigurasi Firebase belum diisi"
-          message="Salin .env.example menjadi .env dan isi EXPO_PUBLIC_FIREBASE_* sebelum mendaftar."
+          message="Salin .env.example menjadi .env, lalu isi EXPO_PUBLIC_FIREBASE_*"
           tone="warning"
         />
       ) : null}
@@ -142,7 +151,7 @@ export function RegisterScreen({ navigation }: Props) {
             setDisplayName(val);
             if (localError) setLocalError(null);
           }}
-          placeholder="Nama lengkap Anda"
+          placeholder="Sesuai data kampus"
           editable={!submitting}
           error={nameError}
         />
@@ -251,7 +260,6 @@ export function RegisterScreen({ navigation }: Props) {
         <Button
           label="Buat akun"
           variant="primary"
-          icon="checkmark-circle-outline"
           loading={submitting}
           onPress={handleRegister}
         />
@@ -269,6 +277,7 @@ export function RegisterScreen({ navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
+  titleBlock: { gap: spacing.xs },
   fields: { gap: spacing.md },
   actions: { gap: spacing.sm },
   row: { flexDirection: 'row', gap: spacing.sm },

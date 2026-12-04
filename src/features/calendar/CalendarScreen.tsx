@@ -229,8 +229,7 @@ export function CalendarScreen({ navigation }: Props) {
   return (
     <Screen>
       <BackButton
-        title="Kalender"
-        accent={cal.monthYear}
+        title={cal.monthYear}
         onPress={() => navigation.goBack()}
       />
 

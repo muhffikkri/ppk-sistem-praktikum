@@ -264,6 +264,9 @@ export type AssistantLeaveViewModel = {
 
 export type PaymentTransactionStatus = 'pending' | 'success' | 'failed';
 
+/** Uang masuk yang tidak melunasi denda; ditindak Aslab, tanpa refund otomatis. */
+export type PaymentReconciliation = 'paid_after_waived' | 'duplicate_payment';
+
 export type PaymentTransaction = {
   id: string; // orderId Midtrans
   fineId: string;
@@ -278,6 +281,7 @@ export type PaymentTransaction = {
   midtransTransactionId?: string | null;
   paymentType?: string | null;
   failureReason?: string | null;
+  reconciliation?: PaymentReconciliation | null;
 };
 
 // --- Tipe transisi Sprint 1 yang masih dipakai domain rules & fixtures ---

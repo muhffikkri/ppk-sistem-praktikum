@@ -2,6 +2,7 @@ import { auth } from '../firebase';
 import {
   SessionServerError,
   sessionServerEndpoint,
+  sessionServerStatusMessage,
 } from './sessionServerResult';
 
 const SERVER_BASE_URL = process.env.EXPO_PUBLIC_NOTIFICATION_SERVER_URL ?? '';
@@ -54,7 +55,7 @@ export async function callServerAction<T>(
     const message =
       payload && !payload.ok && payload.message
         ? payload.message
-        : 'Permintaan tidak dapat diproses.';
+        : sessionServerStatusMessage(response.status);
     throw new SessionServerError(message, reason, response.status);
   }
   return payload.data;

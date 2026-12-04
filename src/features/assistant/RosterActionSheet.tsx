@@ -15,10 +15,10 @@ import {
 import type { RosterActionState } from './useRosterAction';
 
 const ACTION_HINT: Record<RosterAction, string> = {
-  checkIn: 'Status tepat waktu atau terlambat dihitung dari jam saat ini.',
+  checkIn: 'Tepat waktu atau terlambat dihitung dari jam sekarang',
   correct: '',
-  cancel: 'Absen dihapus dan dendanya, bila ada, dibebaskan.',
-  leave: 'Izin langsung disetujui tanpa klasifikasi AI.',
+  cancel: 'Absen dihapus dan denda, bila ada, dibebaskan',
+  leave: 'Izin langsung disetujui tanpa klasifikasi AI',
 };
 
 type Props = {
@@ -34,7 +34,7 @@ export function RosterActionSheet({ entry, actions, state, onClose }: Props) {
   const [reason, setReason] = useState('');
   const hint =
     action === 'correct'
-      ? `Ubah menjadi ${entry.punctuality === 'late' ? 'tepat waktu (denda dibebaskan)' : 'terlambat (denda dibuat)'}.`
+      ? `Ubah menjadi ${entry.punctuality === 'late' ? 'tepat waktu (denda dibebaskan)' : 'terlambat (denda dibuat)'}`
       : ACTION_HINT[action];
 
   return (
@@ -66,11 +66,15 @@ export function RosterActionSheet({ entry, actions, state, onClose }: Props) {
         />
       ) : null}
       {state.error ? (
-        <Banner tone="danger" title="Aksi gagal" message={state.error} />
+        <Banner
+          tone="danger"
+          title={`${ROSTER_ACTION_LABEL[action]} gagal`}
+          message={state.error}
+        />
       ) : null}
       <TextField
         label="Alasan"
-        placeholder="Wajib diisi"
+        placeholder="Mis. HP Praktikan mati saat absen"
         multiline
         maxLength={300}
         value={reason}
@@ -79,7 +83,7 @@ export function RosterActionSheet({ entry, actions, state, onClose }: Props) {
       />
       {!reason.trim() ? (
         <Text variant="caption" tone="muted">
-          Alasan wajib diisi sebelum menyimpan.
+          Alasan wajib diisi
         </Text>
       ) : null}
     </ConfirmSheet>

@@ -207,7 +207,6 @@ export function StudentScheduleScreen({ navigation }: Props) {
     <Screen>
       <Header
         title="Jadwal"
-        accent="praktikum"
         description={`${sorted.length} sesi praktikum terdaftar`}
       />
 

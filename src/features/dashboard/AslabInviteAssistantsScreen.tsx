@@ -26,7 +26,7 @@ export function AslabInviteAssistantsScreen({ navigation }: Props) {
       <BackButton title="Undang Asprak" onPress={() => navigation.goBack()} />
       <View style={styles.form}>
         <Text variant="body" tone="muted">
-          Email yang diundang dapat mendaftar atau beralih menjadi Asprak.
+          Pemilik email bisa mendaftar atau beralih menjadi Asprak
         </Text>
         <TextField
           label="Email Asprak"
@@ -49,7 +49,9 @@ export function AslabInviteAssistantsScreen({ navigation }: Props) {
         {notice ? (
           <Banner
             tone={notice.tone}
-            title={notice.tone === 'success' ? 'Undangan' : 'Gagal'}
+            title={
+              notice.tone === 'success' ? 'Undangan terkirim' : 'Undangan gagal'
+            }
             message={notice.message}
           />
         ) : null}

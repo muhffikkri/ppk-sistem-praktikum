@@ -1,18 +1,20 @@
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { openDockTab } from '../../app/openDockTab';
 import type { RootStackParamList } from '../../app/navigation';
 import type {
   DashboardPeriod,
+  LabDashboardAttention,
   LabDashboardAttentionKey,
 } from '../../domain/labDashboardRules';
 import type { PracticalClass } from '../../domain/types';
 import { formatWeekdayDayMonth } from '../../shared/format/date';
 import {
   Avatar,
+  Button,
   Card,
   CardContent,
   EmptyState,
@@ -93,6 +95,13 @@ const ATTENTION_META: Record<
   },
 };
 
+const SESSION_HINT: Partial<Record<LabDashboardAttentionKey, string>> = {
+  session_without_lab: 'Membuka sesi untuk ditentukan labnya',
+  expired_open: 'Membuka sesi untuk ditutup',
+  missed: 'Membuka sesi untuk dibuatkan pengganti',
+  overlap: 'Membuka salah satu sesi yang bentrok',
+};
+
 /** Nama mata kuliah dari seluruh kelas: Aslab mengelola semuanya. */
 function courseNamesOf(dashboardClasses: PracticalClass[]): string[] {
   return Array.from(
@@ -143,6 +152,11 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
       navigation.navigate('AssistantSessionDetail', { sessionId }),
     [navigation],
   );
+  // Masalah sesi diperbaiki dari detail sesinya (tutup, geser, atau buat pengganti).
+  const openAttention = (item: LabDashboardAttention) => {
+    if (item.sessionId) openSession(item.sessionId);
+    else navigation.navigate('AssistantClassList');
+  };
 
   const quickActions = useMemo<QuickAction[]>(
     () => [
@@ -207,7 +221,7 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
               >
                 {displayName}
               </Text>
-              <StatusBadge label="Asisten Laboratorium" tone="lavender" />
+              <StatusBadge label="Aslab" tone="lavender" />
             </View>
             <Text variant="caption" tone="muted" numberOfLines={1}>
               {user?.email || 'Akun aslab'}
@@ -234,7 +248,6 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
         <ErrorState
           title="Gagal memuat dashboard"
           message={vm.error}
-          hint="Periksa koneksi internet lalu coba lagi."
           onRetry={vm.retry}
         />
       </Screen>
@@ -261,14 +274,12 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
         <Card variant="heroViolet" interactive={false}>
           <View style={styles.heroContent}>
             <View style={styles.heroTopRow}>
-              <StatusBadge
-                label={
-                  summary.live.length > 0
-                    ? `${summary.live.length} Sesi berlangsung`
-                    : 'Ringkasan Lab'
-                }
-                tone="lime"
-              />
+              {summary.live.length > 0 ? (
+                <StatusBadge
+                  label={`${summary.live.length} sesi berlangsung`}
+                  tone="lime"
+                />
+              ) : null}
               <Text
                 variant="captionStrong"
                 tone="onDark"
@@ -316,48 +327,6 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
                 </Text>
               </View>
             </View>
-
-            {summary.attention.length > 0 ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Lengkapi data kelas"
-                onPress={() => navigation.navigate('AssistantClassList')}
-                style={({ pressed }) => [
-                  styles.heroPill,
-                  pressed && styles.heroPillPressed,
-                ]}
-              >
-                <Ionicons
-                  name="alert-circle-outline"
-                  size={16}
-                  color={colors.lime}
-                />
-                <Text
-                  variant="captionStrong"
-                  tone="onDark"
-                  numberOfLines={1}
-                  style={styles.heroPillText}
-                >
-                  {`${summary.attention.length} hal perlu perhatian · Lengkapi data kelas`}
-                </Text>
-              </Pressable>
-            ) : (
-              <View style={styles.heroPill}>
-                <Ionicons
-                  name="checkmark-circle-outline"
-                  size={16}
-                  color={colors.lime}
-                />
-                <Text
-                  variant="captionStrong"
-                  tone="onDark"
-                  numberOfLines={1}
-                  style={styles.heroPillText}
-                >
-                  Kelas, lab, dan jadwal sudah terorganisasi
-                </Text>
-              </View>
-            )}
           </View>
         </Card>
 
@@ -377,9 +346,13 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
                   <Card
                     key={item.key}
                     variant="panel"
-                    onPress={() => navigation.navigate('AssistantClassList')}
+                    onPress={() => openAttention(item)}
                     accessibilityLabel={`${item.label}, ${item.count}`}
-                    accessibilityHint="Membuka daftar kelas"
+                    accessibilityHint={
+                      item.sessionId
+                        ? SESSION_HINT[item.key]
+                        : 'Membuka daftar kelas'
+                    }
                     style={styles.attentionCard}
                   >
                     <View
@@ -429,7 +402,7 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
             <EmptyState
               icon="radio-outline"
               title="Belum ada sesi berlangsung"
-              description="Tidak ada sesi praktikum yang sedang dibuka saat ini."
+              description="Tidak ada sesi yang sedang dibuka"
             />
           )}
         </View>
@@ -437,7 +410,9 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
         <View style={styles.section}>
           <SectionHeader
             title={`Jadwal berikutnya (${summary.upcoming.length})`}
-            actionLabel={summary.upcoming.length > 0 ? 'Lihat semua' : undefined}
+            actionLabel={
+              summary.upcoming.length > 0 ? 'Lihat semua' : undefined
+            }
             onAction={() => openDockTab(navigation, 'Schedule')}
           />
           {upcoming.length > 0 ? (
@@ -455,7 +430,14 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
             <EmptyState
               icon="calendar-outline"
               title="Belum ada jadwal berikutnya"
-              description="Belum ada sesi terjadwal"
+              description="Buat pola mingguan untuk satu kelas"
+              action={
+                <Button
+                  label="Pola jadwal"
+                  variant="outline"
+                  onPress={() => navigation.navigate('SchedulePattern', {})}
+                />
+              }
             />
           )}
         </View>
@@ -476,7 +458,14 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
             <EmptyState
               icon="business-outline"
               title="Belum ada laboratorium"
-              description="Tambahkan lab untuk mata kuliah yang kamu kelola."
+              description="Tambahkan lab untuk mata kuliah yang kamu kelola"
+              action={
+                <Button
+                  label="Tambah lab"
+                  variant="outline"
+                  onPress={() => navigation.navigate('AssistantLabForm', {})}
+                />
+              }
             />
           )}
         </View>
@@ -497,12 +486,12 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
               <StatCard
                 variant="panel"
                 value={summary.periodSessionCount}
-                label="Sesi terlaksana & terjadwal"
+                label="Sesi di periode ini"
               />
               <StatCard
                 variant="panel"
                 value={summary.periodParticipantCount}
-                label="Praktikan dalam jadwal"
+                label="Praktikan terjadwal"
               />
             </StatRow>
           )}
@@ -537,7 +526,7 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
             <EmptyState
               icon="time-outline"
               title="Belum ada kegiatan"
-              description="Tidak ada sesi yang selesai atau dibatalkan pada periode ini."
+              description="Tidak ada sesi selesai atau dibatalkan di periode ini"
             />
           )}
         </View>
@@ -603,17 +592,6 @@ const styles = StyleSheet.create({
     height: 28,
     backgroundColor: colors.onInkSubtle,
   },
-  heroPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radius.md,
-    backgroundColor: colors.onInkRaised,
-  },
-  heroPillPressed: { opacity: 0.85 },
-  heroPillText: { flex: 1 },
 
   attentionCard: {
     flexDirection: 'row',

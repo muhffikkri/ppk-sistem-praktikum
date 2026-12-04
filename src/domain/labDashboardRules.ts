@@ -42,6 +42,7 @@ export type LabDashboardAttention = {
   key: LabDashboardAttentionKey;
   label: string;
   count: number;
+  /** Sesi yang dibuka saat entri diketuk; kosong berarti ke daftar kelas. */ sessionId?: string;
 };
 
 export type LabDashboardSummary = {
@@ -176,7 +177,18 @@ function idsByLab(
   return byLab;
 }
 
-function countOverlaps(sessions: readonly Session[]): number {
+/** Sesi yang masih bisa digeser didahulukan, karena dari detailnya Aslab bisa memperbaikinya. */
+function firstToFix(sessions: readonly Session[]): string | undefined {
+  const sorted = [...sessions].sort(byStartAsc);
+  return (sorted.find((s) => s.status === 'scheduled') ?? sorted[0])?.id;
+}
+
+/** Jumlah pasangan sesi yang bentrok, beserta sesi yang terlibat. */
+function findOverlaps(sessions: readonly Session[]): {
+  count: number;
+  involved: Session[];
+} {
+  const involved = new Set<Session>();
   const byLab = new Map<string, Session[]>();
   for (const session of sessions) {
     if (session.status === 'cancelled' || !session.labId) continue;
@@ -205,25 +217,29 @@ function countOverlaps(sessions: readonly Session[]): number {
           })
         ) {
           count += 1;
+          involved.add(sorted[i]);
+          involved.add(sorted[j]);
         }
       }
     }
   }
-  return count;
+  return { count, involved: [...involved] };
 }
 
 function buildAttention({
   classes,
-  sessionWithoutLabCount,
-  expiredOpenCount,
-  missedCount,
-  overlapCount,
+  sessionsWithoutLab,
+  expiredOpen,
+  missed,
+  overlaps,
 }: {
   classes: readonly PracticalClass[];
-  sessionWithoutLabCount: number;
-  expiredOpenCount: number;
-  missedCount: number;
-  overlapCount: number;
+  sessionsWithoutLab: readonly Session[];
+  /** Sesi yang masih dibuka setelah jam selesai. */
+  expiredOpen: readonly Session[];
+  /** Sesi terlewat tanpa pengganti, terlama lebih dulu. */
+  missed: readonly Session[];
+  overlaps: { count: number; involved: readonly Session[] };
 }): LabDashboardAttention[] {
   const entries: LabDashboardAttention[] = [
     {
@@ -247,19 +263,27 @@ function buildAttention({
     {
       key: 'session_without_lab',
       label: 'Sesi tanpa lab',
-      count: sessionWithoutLabCount,
+      count: sessionsWithoutLab.length,
+      sessionId: firstToFix(sessionsWithoutLab),
     },
     {
       key: 'expired_open',
       label: 'Sesi belum ditutup',
-      count: expiredOpenCount,
+      count: expiredOpen.length,
+      sessionId: firstToFix(expiredOpen),
     },
     {
       key: 'missed',
       label: 'Sesi terlewat, perlu pengganti',
-      count: missedCount,
+      count: missed.length,
+      sessionId: missed[0]?.id,
     },
-    { key: 'overlap', label: 'Jadwal bentrok', count: overlapCount },
+    {
+      key: 'overlap',
+      label: 'Jadwal bentrok',
+      count: overlaps.count,
+      sessionId: firstToFix(overlaps.involved),
+    },
   ];
   return entries.filter((entry) => entry.count > 0);
 }
@@ -340,15 +364,15 @@ export function buildLabDashboard({
     ...(cls?.assistantIds ?? []),
     ...(session?.assistantIds ?? []),
   ]);
-  const sessionWithoutLabCount = sessions.filter(
+  const sessionsWithoutLab = sessions.filter(
     (session) =>
       session.status !== 'cancelled' &&
       !session.labId &&
       !classById.get(session.classId ?? '')?.labId,
-  ).length;
-  const expiredOpenCount = sessions.filter(
+  );
+  const expiredOpen = sessions.filter(
     (session) => session.status === 'open' && !isSessionLive(session, nowMs),
-  ).length;
+  );
 
   return {
     labCount: labs.length,
@@ -362,12 +386,12 @@ export function buildLabDashboard({
     periodParticipantCount: periodParticipants.size,
     attention: buildAttention({
       classes,
-      sessionWithoutLabCount,
-      expiredOpenCount,
-      missedCount: sessions.filter(
-        (s) => s.status === 'missed' && !s.replacementSessionId,
-      ).length,
-      overlapCount: countOverlaps(sessions),
+      sessionsWithoutLab,
+      expiredOpen,
+      missed: sessions
+        .filter((s) => s.status === 'missed' && !s.replacementSessionId)
+        .sort(byStartAsc),
+      overlaps: findOverlaps(sessions),
     }),
     labs: rows,
     live: sessions.filter((s) => isSessionLive(s, nowMs)).sort(byStartAsc),

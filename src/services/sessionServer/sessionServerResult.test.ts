@@ -5,6 +5,7 @@ import {
   SessionServerError,
   sessionServerEndpoint,
   sessionServerFailure,
+  sessionServerStatusMessage,
 } from './sessionServerResult';
 
 test('sessionServerEndpoint membuang slash akhir dan menolak base URL kosong', () => {
@@ -36,4 +37,16 @@ test('sessionServerFailure meneruskan reason server dan menandai jaringan gagal'
     reason: 'network_error',
     message: 'Server sesi tidak dapat dihubungi.',
   });
+});
+
+test('sessionServerStatusMessage memberi pesan spesifik per status', () => {
+  assert.match(sessionServerStatusMessage(401), /login berakhir/);
+  assert.match(sessionServerStatusMessage(403), /akses/);
+  assert.match(sessionServerStatusMessage(404), /belum mendukung/);
+  assert.match(sessionServerStatusMessage(409), /bentrok/);
+  assert.match(sessionServerStatusMessage(503), /Server sedang bermasalah/);
+  assert.equal(
+    sessionServerStatusMessage(418),
+    'Server menolak permintaan (kode 418).',
+  );
 });
