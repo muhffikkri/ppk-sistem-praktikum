@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { canManageLabMaster, isAssistantRole } from './asprakScope';
+import {
+  canManageLabMaster,
+  canOperateSession,
+  isAssistantRole,
+} from './asprakScope';
 
 test('canManageLabMaster: membatasi wewenang master lab (SRS-4.07)', () => {
   // Hanya Aslab (lab_assistant) yang berwenang
@@ -20,4 +24,12 @@ test('isAssistantRole: mencakup Asprak dan Aslab', () => {
   assert.equal(isAssistantRole('student'), false);
   assert.equal(isAssistantRole(null), false);
   assert.equal(isAssistantRole(undefined), false);
+});
+
+test('canOperateSession: hanya Asprak yang mengoperasikan sesi harian', () => {
+  assert.equal(canOperateSession('assistant'), true);
+  assert.equal(canOperateSession('lab_assistant'), false);
+  assert.equal(canOperateSession('student'), false);
+  assert.equal(canOperateSession(null), false);
+  assert.equal(canOperateSession(undefined), false);
 });

@@ -26,3 +26,15 @@ export function isAssistantRole(
 ): boolean {
   return role === 'assistant' || role === 'lab_assistant';
 }
+
+/**
+ * Memeriksa apakah role berwenang mengoperasikan sesi harian (buka/tutup sesi,
+ * kode presensi, geser/batalkan/ganti sesi).
+ * Sesuai PRD Sprint 4: operasional sesi adalah wewenang Asprak (`assistant`),
+ * bukan Aslab (`lab_assistant`).
+ */
+export function canOperateSession(
+  role: UserRole | string | null | undefined,
+): boolean {
+  return role === 'assistant';
+}

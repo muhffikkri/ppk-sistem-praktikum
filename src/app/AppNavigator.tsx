@@ -28,7 +28,11 @@ import { StudentScheduleScreen } from '../features/student/StudentScheduleScreen
 import { StudentSessionDetailScreen } from '../features/student/StudentSessionDetailScreen';
 import { LeaveProvider } from '../features/leave/LeaveProvider';
 
-import { canManageLabMaster, isAssistantRole } from '../domain/asprakScope';
+import {
+  canManageLabMaster,
+  canOperateSession,
+  isAssistantRole,
+} from '../domain/asprakScope';
 import { db } from '../services/firebase';
 import { DockTabActiveProvider } from '../shared/navigation/useTransientFeedback';
 import { BottomDock, colors, type DockTab } from '../shared/ui';
@@ -424,10 +428,6 @@ export function AppNavigator() {
                       component={AssistantSessionDetailScreen}
                     />
                     <Stack.Screen
-                      name="AssistantSessionQr"
-                      component={AssistantSessionQrScreen}
-                    />
-                    <Stack.Screen
                       name="AssistantAttendanceRoster"
                       component={AssistantAttendanceRosterScreen}
                       options={{ headerShown: false }}
@@ -444,16 +444,26 @@ export function AppNavigator() {
                       name="AssistantClassForm"
                       component={AssistantClassFormScreen}
                     />
-                    <Stack.Screen
-                      name="AssistantSessionForm"
-                      component={AssistantSessionFormScreen}
-                    />
-                    <Stack.Screen
-                      name="AssistantLeaveReviewList"
-                      component={AssistantLeaveReviewListScreen}
-                      options={{ headerShown: false }}
-                    />
                   </Stack.Group>
+
+                  {/* Operasional sesi & pemeriksaan izin: hanya untuk Asprak (PRD Sprint 4). */}
+                  {canOperateSession(user?.role) ? (
+                    <Stack.Group screenOptions={{ headerShown: false }}>
+                      <Stack.Screen
+                        name="AssistantSessionQr"
+                        component={AssistantSessionQrScreen}
+                      />
+                      <Stack.Screen
+                        name="AssistantSessionForm"
+                        component={AssistantSessionFormScreen}
+                      />
+                      <Stack.Screen
+                        name="AssistantLeaveReviewList"
+                        component={AssistantLeaveReviewListScreen}
+                        options={{ headerShown: false }}
+                      />
+                    </Stack.Group>
+                  ) : null}
 
                   {/* Master lab & distribusi: route hanya ada untuk Aslab (#54). */}
                   {canManageLabMaster(user?.role) ? (

@@ -2,6 +2,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useState } from 'react';
 
 import { normalizeNim, NIM_INVALID } from '../domain/nim';
+import type { UserRole } from '../domain/types';
 import {
   Banner,
   Button,
@@ -15,6 +16,12 @@ import type { RootStackParamList } from './navigation';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ProfileEdit'>;
 
+const ROLE_LABEL: Record<UserRole, string> = {
+  student: 'Praktikan',
+  assistant: 'Asprak',
+  lab_assistant: 'Aslab',
+};
+
 export function ProfileEditScreen({ navigation }: Props) {
   const { user, updateUserProfile, clearError } = useAuth();
   const [displayName, setDisplayName] = useState(user?.displayName ?? '');
@@ -22,8 +29,7 @@ export function ProfileEditScreen({ navigation }: Props) {
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const isAssistant = user?.role === 'assistant';
-  const roleLabel = isAssistant ? 'Asisten' : 'Praktikan';
+  const roleLabel = ROLE_LABEL[user?.role ?? 'student'];
 
   const onSave = async () => {
     setErrorMessage(null);

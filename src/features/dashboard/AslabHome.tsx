@@ -7,7 +7,6 @@ import { openDockTab } from '../../app/openDockTab';
 import type { RootStackParamList } from '../../app/navigation';
 import type {
   DashboardPeriod,
-  LabDashboardAttention,
   LabDashboardAttentionKey,
 } from '../../domain/labDashboardRules';
 import type { PracticalClass } from '../../domain/types';
@@ -95,12 +94,11 @@ const ATTENTION_META: Record<
   },
 };
 
-const SESSION_HINT: Partial<Record<LabDashboardAttentionKey, string>> = {
-  session_without_lab: 'Membuka sesi untuk ditentukan labnya',
-  expired_open: 'Membuka sesi untuk ditutup',
-  missed: 'Membuka sesi untuk dibuatkan pengganti',
-  overlap: 'Membuka salah satu sesi yang bentrok',
-};
+const ACTIONABLE_ATTENTION = new Set<LabDashboardAttentionKey>([
+  'class_without_asprak',
+  'class_without_participant',
+  'class_without_lab',
+]);
 
 /** Nama mata kuliah dari seluruh kelas: Aslab mengelola semuanya. */
 function courseNamesOf(dashboardClasses: PracticalClass[]): string[] {
@@ -152,11 +150,6 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
       navigation.navigate('AssistantSessionDetail', { sessionId }),
     [navigation],
   );
-  // Masalah sesi diperbaiki dari detail sesinya (tutup, geser, atau buat pengganti).
-  const openAttention = (item: LabDashboardAttention) => {
-    if (item.sessionId) openSession(item.sessionId);
-    else navigation.navigate('AssistantClassList');
-  };
 
   const quickActions = useMemo<QuickAction[]>(
     () => [
@@ -336,22 +329,23 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
           <View style={styles.section}>
             <SectionHeader
               title={`Perlu perhatian (${summary.attention.length})`}
-              actionLabel="Kelola kelas"
-              onAction={() => navigation.navigate('AssistantClassList')}
             />
             <View style={styles.cardList}>
               {summary.attention.map((item) => {
                 const meta = ATTENTION_META[item.key];
+                const canOpenClass = ACTIONABLE_ATTENTION.has(item.key);
                 return (
                   <Card
                     key={item.key}
                     variant="panel"
-                    onPress={() => openAttention(item)}
+                    onPress={
+                      canOpenClass
+                        ? () => navigation.navigate('AssistantClassList')
+                        : undefined
+                    }
                     accessibilityLabel={`${item.label}, ${item.count}`}
                     accessibilityHint={
-                      item.sessionId
-                        ? SESSION_HINT[item.key]
-                        : 'Membuka daftar kelas'
+                      canOpenClass ? 'Membuka daftar kelas' : undefined
                     }
                     style={styles.attentionCard}
                   >
@@ -521,6 +515,21 @@ export function AslabHome({ navigation }: { navigation: Nav }) {
                   onPress={() => openSession(session.id)}
                 />
               ))}
+              {!showAllHistory && summary.history.length > HISTORY_PREVIEW ? (
+                <View style={styles.historyStackWrap}>
+                  <View
+                    style={[styles.historyPeekLayer, styles.historyPeekFirst]}
+                  />
+                  <View
+                    style={[styles.historyPeekLayer, styles.historyPeekSecond]}
+                  />
+                  <Button
+                    label={`Lihat ${summary.history.length - HISTORY_PREVIEW} kegiatan lainnya`}
+                    variant="soft"
+                    onPress={() => setShowAllHistory(true)}
+                  />
+                </View>
+              ) : null}
             </View>
           ) : (
             <EmptyState
@@ -611,4 +620,25 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   flexText: { flex: 1, minWidth: 0 },
+  historyStackWrap: {
+    marginTop: -spacing.sm,
+  },
+  historyPeekLayer: {
+    height: 8,
+    backgroundColor: colors.panel,
+    borderWidth: 1,
+    borderTopWidth: 0,
+    borderColor: colors.borderSubtle,
+    borderBottomLeftRadius: radius.lg,
+    borderBottomRightRadius: radius.lg,
+  },
+  historyPeekFirst: {
+    marginHorizontal: spacing.sm,
+    opacity: 0.85,
+  },
+  historyPeekSecond: {
+    marginHorizontal: spacing.lg,
+    marginBottom: spacing.xs,
+    opacity: 0.6,
+  },
 });
