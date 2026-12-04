@@ -78,12 +78,13 @@ export function ProfileScreen({ navigation }: Props) {
             onPress: () => navigation.navigate('AssistantLabList'),
           },
         ]
-        : []),
-      {
-        label: 'Pemeriksaan Izin',
-        icon: 'mail-outline',
-        onPress: () => navigation.navigate('AssistantLeaveReviewList'),
-      },
+        : [
+          {
+            label: 'Pemeriksaan Izin',
+            icon: 'mail-outline' as const,
+            onPress: () => navigation.navigate('AssistantLeaveReviewList'),
+          },
+        ]),
       {
         label: 'Rekap Presensi',
         icon: 'finger-print-outline',

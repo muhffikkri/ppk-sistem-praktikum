@@ -230,7 +230,11 @@ export function AslabAttendanceScreen({ navigation }: Props) {
                 />
               ))}
             </View>
-            <AttendanceDistributionChart trend={vm.data.trend} />
+            <AttendanceDistributionChart
+              trend={vm.data.trend}
+              period={period}
+              range={vm.range}
+            />
             <SectionHeader title={`Laboratorium (${vm.data.labs.length})`} />
             {vm.data.labs.length > 0 ? (
               vm.data.labs.map((lab) => (

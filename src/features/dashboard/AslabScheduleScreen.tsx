@@ -34,8 +34,8 @@ type Props = NativeStackScreenProps<RootStackParamList, 'DockTabs'>;
 
 const FILTER_OPTIONS: SegmentedOption<AslabScheduleFilter>[] = [
   { value: 'all', label: 'Semua' },
-  { value: 'today', label: 'Hari ini' },
-  { value: 'week', label: 'Minggu ini' },
+  { value: 'today', label: 'Hari' },
+  { value: 'week', label: 'Minggu' },
   { value: 'month', label: 'Bulan' },
 ];
 
