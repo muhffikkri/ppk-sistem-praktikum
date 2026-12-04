@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 
 const {
-  QR_SLOT_MS,
+  QR_VALIDITY_MS,
   isLeaveBlockingCheckIn,
   issueQrToken,
   validateQrCheckIn,
@@ -34,19 +34,26 @@ test('isLeaveBlockingCheckIn: hanya izin approved yang memblokir presensi', () =
   assert.equal(isLeaveBlockingCheckIn(undefined), false);
 });
 
-test('QR token berputar per slot dan terverifikasi dengan secret yang sama', () => {
+test('QR token berlaku 15 menit dan terverifikasi dengan secret yang sama', () => {
   const issued = issueQrToken('session-01', secret, now);
   assert.equal(issued?.token.split('.')[0], 'session-01');
-  assert.equal(issued?.slot % QR_SLOT_MS, 0);
+  assert.equal(issued?.issuedAt, now);
   assert.equal(verifyQrToken(issued?.token, secret, now), 'session-01');
   assert.equal(
-    verifyQrToken(issued?.token, secret, now + QR_SLOT_MS),
+    verifyQrToken(issued?.token, secret, now + QR_VALIDITY_MS - 1),
     'session-01',
   );
   assert.equal(
-    verifyQrToken(issued?.token, secret, now + 2 * QR_SLOT_MS),
+    verifyQrToken(issued?.token, secret, now + QR_VALIDITY_MS),
     null,
   );
+});
+
+test('QR token generasi lama ditolak setelah asisten membuat QR baru', () => {
+  const first = issueQrToken('session-01', secret, now);
+  const second = issueQrToken('session-01', secret, now + 1);
+  assert.equal(verifyQrToken(first?.token, secret, now + 2, second?.issuedAt), null);
+  assert.equal(verifyQrToken(second?.token, secret, now + 2, second?.issuedAt), 'session-01');
 });
 
 test('QR token ditolak bila signature diubah atau secret berbeda', () => {

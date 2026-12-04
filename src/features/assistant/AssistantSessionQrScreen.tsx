@@ -37,28 +37,36 @@ export function AssistantSessionQrScreen({ route, navigation }: Props) {
   const [qr, setQr] = useState<AttendanceQr | null>(null);
   const [qrError, setQrError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [now, setNow] = useState(0);
+  const [isGenerating, setIsGenerating] = useState(false);
   const sessionOpen = session?.status === 'open';
 
   useEffect(() => {
     if (!sessionOpen) return;
     let active = true;
     const load = async () => {
+      setIsGenerating(true);
       const result = await requestAttendanceQr(sessionId);
       if (!active) return;
+      setIsGenerating(false);
       if (result.ok) {
         setQr(result.data);
+        setNow(Date.now());
         setQrError(null);
       } else {
         setQrError(result.message);
       }
     };
     void load();
-    const timer = setInterval(load, 15_000);
     return () => {
       active = false;
-      clearInterval(timer);
     };
   }, [sessionId, sessionOpen, reloadKey]);
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1_000);
+    return () => clearInterval(timer);
+  }, []);
 
   if (!session || !sessionOpen) {
     return (
@@ -81,14 +89,28 @@ export function AssistantSessionQrScreen({ route, navigation }: Props) {
     session.participantIds?.length ?? 0,
     attendees.length,
   );
+  const expiresAtMs = qr ? Date.parse(qr.expiresAt) : 0;
+  const remainingMs = Math.max(0, expiresAtMs - now);
+  const qrExpired = Boolean(qr && remainingMs === 0);
+  const remainingLabel = `${Math.floor(remainingMs / 60_000)
+    .toString()
+    .padStart(2, '0')}:${Math.floor((remainingMs % 60_000) / 1_000)
+    .toString()
+    .padStart(2, '0')}`;
 
   return (
     <Screen withDock={false}>
       <BackButton title="Kode Presensi" onPress={() => navigation.goBack()} />
 
       <View style={styles.qrWrap}>
-        {qr ? (
+        {qr && !qrExpired ? (
           <SessionQrCode value={encodeSessionQr(qr.token)} size={qrSize} />
+        ) : qrExpired ? (
+          <EmptyState
+            icon="time-outline"
+            title="QR kedaluwarsa"
+            description="Buat QR baru agar praktikan dapat melakukan presensi."
+          />
         ) : qrError ? (
           <EmptyState
             icon="refresh-outline"
@@ -103,14 +125,38 @@ export function AssistantSessionQrScreen({ route, navigation }: Props) {
             }
           />
         ) : (
-          <LoadingState label="Menyiapkan kode berputar…" />
+          <LoadingState label="Menyiapkan QR presensi…" />
         )}
       </View>
 
       <Text variant="caption" tone="muted" style={styles.hint}>
-        Kode berubah tiap 30 detik. Praktikan wajib memindai kode ini, lalu
-        presensi tetap divalidasi dari dalam area lab.
+        {qr && !qrExpired
+          ? `Berlaku sampai ${new Date(expiresAtMs).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })} · Sisa ${remainingLabel}`
+          : 'QR berlaku selama 15 menit setelah dibuat.'}{' '}
+        Presensi tetap divalidasi dari dalam area lab.
       </Text>
+
+      <Button
+        label={qrExpired || !qr ? 'Buat QR presensi' : 'Buat ulang QR'}
+        variant="primary"
+        loading={isGenerating}
+        onPress={async () => {
+          setIsGenerating(true);
+          setQr(null);
+          setQrError(null);
+          try {
+            const result = await requestAttendanceQr(sessionId);
+            if (result.ok) {
+              setQr(result.data);
+              setNow(Date.now());
+            } else {
+              setQrError(result.message);
+            }
+          } finally {
+            setIsGenerating(false);
+          }
+        }}
+      />
 
       <StatRow>
         <StatCard variant="panel" value={attendees.length} label="Hadir" />
