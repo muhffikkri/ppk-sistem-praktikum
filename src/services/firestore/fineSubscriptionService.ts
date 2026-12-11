@@ -2,7 +2,6 @@ import {
   collection,
   doc,
   onSnapshot,
-  orderBy,
   query,
   where,
 } from 'firebase/firestore';
@@ -10,7 +9,7 @@ import {
 import type { Fine, FineStatus } from '../../domain/types';
 import { db } from '../firebase';
 import { asIso, asNullableString, asOptionalString } from './normalize';
-import { logServiceError } from './serviceLog';
+import { errorDetails, logServiceError } from './serviceLog';
 
 export function normalizeFine(id: string, data: Record<string, unknown>): Fine {
   const status = data.status;
@@ -46,22 +45,28 @@ export function normalizeFine(id: string, data: Record<string, unknown>): Fine {
   } as Fine;
 }
 
+/** Urutkan tagihan dari yang terbaru tanpa butuh composite index di Firestore. */
+function sortFinesNewestFirst(fines: Fine[]): Fine[] {
+  return [...fines].sort((a, b) =>
+    (b.createdAt || '').localeCompare(a.createdAt || ''),
+  );
+}
+
 /** Berlangganan tagihan denda milik praktikan tertentu (SRS-4.16). */
 export function subscribeStudentFines(
   uid: string,
   onData: (fines: Fine[]) => void,
   onError: (message: string) => void,
 ) {
-  const q = query(
-    collection(db, 'fines'),
-    where('studentId', '==', uid),
-    // Worker dan seed hanya menulis `createdAt`; orderBy pada field yang tidak
-    // ada membuat Firestore membuang dokumen itu dari hasil query.
-    orderBy('createdAt', 'desc'),
-  );
+  const q = query(collection(db, 'fines'), where('studentId', '==', uid));
   return onSnapshot(
     q,
-    (snap) => onData(snap.docs.map((d) => normalizeFine(d.id, d.data()))),
+    (snap) =>
+      onData(
+        sortFinesNewestFirst(
+          snap.docs.map((d) => normalizeFine(d.id, d.data())),
+        ),
+      ),
     (error) => {
       logServiceError({
         service: 'fineSubscriptionService',
@@ -69,7 +74,9 @@ export function subscribeStudentFines(
         uid,
         error,
       });
-      onError('Gagal memuat tagihan. Periksa koneksi lalu coba lagi.');
+      const { code } = errorDetails(error);
+      const detail = code ? ` (${code})` : '';
+      onError(`Gagal memuat tagihan. Periksa koneksi lalu coba lagi.${detail}`);
     },
   );
 }

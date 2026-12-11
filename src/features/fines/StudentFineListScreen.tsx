@@ -28,12 +28,15 @@ export function StudentFineListScreen({ navigation }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
 
+  const uid = user?.uid;
+
   useEffect(() => {
-    if (!user) return;
+    if (!uid) return;
     return subscribeStudentFines(
-      user.uid,
+      uid,
       (data) => {
         setFines(data);
+        setError(null);
         setLoading(false);
       },
       (message) => {
@@ -41,7 +44,7 @@ export function StudentFineListScreen({ navigation }: Props) {
         setLoading(false);
       },
     );
-  }, [user, retry]);
+  }, [uid, retry]);
 
   const doRetry = () => {
     setLoading(true);

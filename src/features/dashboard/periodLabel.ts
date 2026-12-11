@@ -20,9 +20,9 @@ const RELATIVE: Record<
   Exclude<DashboardPeriod, 'all'>,
   Record<number, string>
 > = {
-  day: { [-1]: 'Kemarin', 0: 'Hari ini', 1: 'Besok' },
-  week: { [-1]: 'Minggu lalu', 0: 'Minggu ini', 1: 'Minggu depan' },
-  month: { [-1]: 'Bulan lalu', 0: 'Bulan ini', 1: 'Bulan depan' },
+  day: { [-1]: 'Kemarin', 0: 'Hari', 1: 'Besok' },
+  week: { [-1]: 'Minggu lalu', 0: 'Minggu', 1: 'Minggu depan' },
+  month: { [-1]: 'Bulan lalu', 0: 'Bulan', 1: 'Bulan depan' },
 };
 
 /** Judul relatif ("Minggu ini") dan rentang tanggal yang tepat. */
