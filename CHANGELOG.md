@@ -4,6 +4,22 @@ Perubahan penting pada dokumen dan produk dicatat di sini. Entri terbaru diletak
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-11
+
+### Fitur Baru
+
+- **Pembayaran denda Midtrans Sandbox (#113, #114)**: checkout denda lewat Midtrans Snap, pengecekan status resmi saat kembali dari halaman pembayaran, riwayat transaksi per tagihan (metode/alasan gagal/rekonsiliasi), serta pembukaan checkout di browser sesi. Aturan Firestore membatasi baca `payment_transactions` ke pemilik dan Aslab, dan index transaksi menunggu ditambahkan untuk penyapu worker.
+
+### Perbaikan & Penyempurnaan
+
+- **QR presensi 15 menit (#117)**: masa berlaku QR presensi diperpanjang menjadi 15 menit.
+- **Daftar tagihan Praktikan (#115)**: urutan daftar tagihan diperbaiki berdasarkan `createdAt`.
+- **Perapian UI (#116, #118, #120)**: perbaikan tabel distribusi absensi pada rekap absen, perbaikan UI beberapa fitur Aslab, serta perbaikan bug UI pada denda praktikan.
+
+### Dokumentasi
+
+- **Sinkronisasi dokumentasi (#119)**: penyesuaian dokumentasi laporan/API/fitur dengan state aplikasi per 4 Desember.
+
 ## [1.3.0] - 2026-12-02
 
 ### Fitur Baru
